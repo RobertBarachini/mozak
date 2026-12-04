@@ -13,6 +13,7 @@ Usage:
   python3 tools/graph.py domains [domain]     # derived domain index (frontmatter `domain:`), or one domain's notes
   python3 tools/graph.py ownership            # in an instance: flag locally-authored template-owned files, stem collisions, reserved stems
   python3 tools/graph.py ownership --template # in the template: verify the shipping convention (mozak- prefix, rename ledger)
+  python3 tools/graph.py follow-ups [--now T] # every dated follow-up, due first (check prints only the due ones)
 
 Notes are the .md files under pages/, journals/, sources/ (README.md excluded).
 A wikilink target is a note's filename stem; stems must be unique repo-wide.
@@ -24,6 +25,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 WIKILINK = re.compile(r"\[\[([^\]\|#\n]+)(#[^\]\|\n]*)?(\|[^\]\n]*)?\]\]")
@@ -168,7 +170,111 @@ def syntax_violations(text: str) -> list:
     return found
 
 
-def cmd_check(root: Path) -> int:
+FOLLOW_UPS = ".personal-shared/follow-ups.md"  # dated loose ends, local-only (AGENTS rule 7)
+FOLLOW_UP_RE = re.compile(r"^[-*]\s+(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(\s*(?:Z|UTC))?)?\s*\|\s*(\S.*?)\s*$")
+WHEN_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})\s*(?:Z|UTC))?\s*$")
+
+
+def parse_when(s: str):
+    """`YYYY-MM-DD`, or that plus `HH:MMZ` (space or `T`; `UTC` also accepted) -> aware
+    UTC datetime; None when malformed. A bare date means 00:00Z. Times are UTC by
+    contract, so a time without its `Z` is malformed rather than guessed at."""
+    m = WHEN_RE.match(s)
+    if not m:
+        return None
+    try:
+        return datetime.strptime(f"{m.group(1)} {m.group(2) or '00:00'}", "%Y-%m-%d %H:%M") \
+            .replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def parse_follow_ups(text: str):
+    """Follow-up items from the file's text: ([(when, label, line_no, what)], [(line_no,
+    reason, line)]). An item is a top-level bullet `- <when> | <what>`; indented lines are
+    the item's own notes and headings or prose are the file's, so neither is read. Fenced
+    blocks are skipped, so a format example can sit in the file. A top-level bullet that
+    does not parse is reported, never silently dropped."""
+    items, problems, fence = [], [], None
+    for i, line in enumerate(text.split("\n"), 1):
+        m = FENCE_RE.match(line)
+        if m:
+            fence = None if fence == m.group(1) else (fence or m.group(1))
+            continue
+        if fence or not re.match(r"^[-*]\s+\S", line):
+            continue
+        m = FOLLOW_UP_RE.match(line)
+        if not m:
+            problems.append((i, "not `- YYYY-MM-DD[ HH:MMZ] | what`", line.strip()))
+            continue
+        date, hm, z, what = m.groups()
+        if hm and not z:
+            problems.append((i, "time without `Z` (times are UTC)", line.strip()))
+            continue
+        when = parse_when(f"{date} {hm}Z" if hm else date)
+        if when is None:
+            problems.append((i, "no such date or time", line.strip()))
+            continue
+        items.append((when, f"{date} {hm}Z" if hm else date, i, what))
+    return items, problems
+
+
+def follow_up_report(root: Path, now=None) -> list:
+    """The lines `check` prints for the follow-ups file: [] when there is no file or it
+    holds nothing, else one summary line, each DUE item (oldest first), each UNPARSED
+    line, and the reminder of what a due item asks of the agent. The script decides what
+    is due so the agent never compares dates itself (AGENTS rule 7)."""
+    p = root / FOLLOW_UPS
+    if not p.is_file():
+        return []
+    try:
+        items, problems = parse_follow_ups(p.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as e:
+        return [f"follow-ups: cannot read {FOLLOW_UPS} ({e.__class__.__name__})"]
+    if not items and not problems:
+        return []
+    now = now or datetime.now(timezone.utc)
+    ordered = sorted(items, key=lambda it: (it[0], it[2]))
+    due = [it for it in ordered if it[0] <= now]
+    pending = [it for it in ordered if it[0] > now]
+    head = f"follow-ups: {len(due)} due, {len(pending)} pending"
+    head += f" (next {pending[0][1]})" if pending else ""
+    lines = [head + f" — {FOLLOW_UPS}"]
+    lines += [f"  DUE {label}  {what}" for _, label, _, what in due]
+    lines += [f"  UNPARSED {FOLLOW_UPS}:{ln} {why}: {raw}" for ln, why, raw in problems]
+    if due:
+        lines.append("  → end the next reply with a \"Follow-ups due\" section: the DUE items, "
+                     "then the count line (AGENTS rule 7)")
+    return lines
+
+
+def cmd_follow_ups(root: Path, now=None) -> int:
+    """Every follow-up, due first, then pending by time — the full view `check` keeps
+    short. `now` previews a later session (`--now 2026-12-08T09:00Z`)."""
+    p = root / FOLLOW_UPS
+    if not p.is_file():
+        print(f"follow-ups: none — no {FOLLOW_UPS} (AGENTS rule 7 defines it)")
+        return 0
+    try:
+        items, problems = parse_follow_ups(p.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"follow-ups: cannot read {FOLLOW_UPS} ({e})")
+        return 1
+    now = now or datetime.now(timezone.utc)
+    ordered = sorted(items, key=lambda it: (it[0], it[2]))
+    due = [it for it in ordered if it[0] <= now]
+    pending = [it for it in ordered if it[0] > now]
+    print(f"follow-ups at {now:%Y-%m-%d %H:%MZ}: {len(due)} due, {len(pending)} pending — {FOLLOW_UPS}")
+    for _, label, _, what in due:
+        print(f"  DUE      {label:<17}  {what}")
+    for _, label, _, what in pending:
+        print(f"  pending  {label:<17}  {what}")
+    for ln, why, raw in problems:
+        print(f"  UNPARSED {FOLLOW_UPS}:{ln} {why}: {raw}")
+    return 0
+
+
+def cmd_check(root: Path, now=None) -> int:
     notes, dupes = load(root)
     by_slug = {slugify(s): s for s in notes}
     out = {s: [] for s in notes}
@@ -239,6 +345,11 @@ def cmd_check(root: Path) -> int:
         print(f"  → {len(syntax)} use(s) of syntax AGENTS rule 3 bans in note bodies; the rule says "
               "what to write instead. Captures in sources/ are not scanned (verbatim, immutable).")
     print("index: _generated/links.json")
+    try:                       # dated follow-ups (rule 7): advisory, never changes the exit
+        for line in follow_up_report(root, now):
+            print(line)
+    except Exception as e:
+        print(f"follow-ups: skipped ({e.__class__.__name__})")
     rc = 1 if (broken or dupes) else 0
     try:                       # advisory ownership guard (rule 7 bracket); never wedges check
         cmd_ownership(root, strict=False, verbose=False)
@@ -574,9 +685,19 @@ def main() -> int:
     p_own.add_argument("--upstream-reminders", action="store_true")
     p_own.add_argument("--template", action="store_true",
                        help="this checkout IS the template: verify the shipping convention instead")
+    p_fu = sub.add_parser("follow-ups")
+    p_fu.add_argument("--now", default=None, metavar="T",
+                      help="evaluate at this UTC time (YYYY-MM-DD[THH:MMZ]) instead of now")
     args = ap.parse_args()
     if args.cmd == "check":
         return cmd_check(args.root)
+    if args.cmd == "follow-ups":
+        now = None
+        if args.now is not None:
+            now = parse_when(args.now)
+            if now is None:
+                sys.exit(f"error: --now {args.now!r} is not YYYY-MM-DD or YYYY-MM-DD HH:MMZ")
+        return cmd_follow_ups(args.root, now)
     if args.cmd == "migrate":
         return cmd_migrate(args.root)
     if args.cmd == "backlinks":

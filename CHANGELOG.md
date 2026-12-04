@@ -14,6 +14,38 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-04
+
+- **`check` surfaces dated follow-ups.** An instance's research session ended on a re-check
+  worth making a few days later: whether the engine fixes for a newly released model had
+  landed. Nothing in the system could hold "pick this up after Monday". The two existing places
+  for pending work don't fit. `ROADMAP.md` reopens items on conditions, not dates. A
+  personal-context handover document carries dates only in prose, and no session compares them
+  with the clock.
+  - **The file:** a follow-up is one top-level bullet in `.personal-shared/follow-ups.md`,
+    `- YYYY-MM-DD HH:MMZ | what to pick up`. A bare date means 00:00Z, and indented lines under
+    an item are its own notes.
+  - **What `check` prints:** a count line, each due item oldest first, and an instruction:
+    **when anything is due, the agent ends its next reply with a "Follow-ups due" section.**
+    Nothing due, no section. A full list at the end of every reply would become wallpaper.
+    `graph.py follow-ups` lists everything, and `--now` previews a later session.
+  - **The script decides what is due.** An agent has no clock of its own and paraphrases what it
+    reads, so comparing dates is code's job. A time without its `Z` is reported as unparsed,
+    never guessed at, and so is any top-level bullet that does not parse. The report is
+    advisory: it never changes `check`'s exit, and an unreadable file prints one line instead of
+    wedging the bracket.
+  - **Local-only, per repo.** Follow-ups often carry dates of personal events, which AGENTS
+    rule 11 keeps out of git, and they churn. So the file lives in `.personal-shared/`: the
+    template defines the behaviour and each instance keeps its own data.
+  - **What it is not:** an alarm, since an item surfaces only at the first session after its
+    time. Nor deferred work waiting on a trigger, like the ROADMAP's gates.
+  - **The name** was chosen over "reminders", which suggests an alarm and is already a flag
+    name in `ownership`, and over "tickler", the office term of art.
+
+  The normative text is in AGENTS rule 7, with pointers in the `tools/` and
+  `.personal-shared/` rows. Twelve tests in `tools/tests/test_follow_ups.py` use a fixed clock
+  and temp repos; the suite now runs 160 tests under bare `python3`.
+
 ## 2026-11-19
 
 - **A `qr` recipe hands short text to a device that shares nothing with this one.** A phone, a
