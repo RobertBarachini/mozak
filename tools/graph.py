@@ -5,7 +5,7 @@ Backlinks are never stored in notes; they are DERIVED from forward [[wikilinks]]
 by this script (or plain grep). Conventions: AGENTS.md. Core tooling: stdlib only (AGENTS `tools/` row).
 
 Usage:
-  python3 tools/graph.py check                # lint links (+ rule 3 syntax, advisory), write _generated/links.json
+  python3 tools/graph.py check [--about TEXT] # lint links (+ rule 3 syntax, advisory), write _generated/links.json
   python3 tools/graph.py backlinks <stem>     # who links to <stem>, with context lines
   python3 tools/graph.py rename <old> <new>   # rename a note + rewrite all references
   python3 tools/graph.py migrate              # in an instance, after a pull: repoint your links to stems the template renamed
@@ -13,7 +13,9 @@ Usage:
   python3 tools/graph.py domains [domain]     # derived domain index (frontmatter `domain:`), or one domain's notes
   python3 tools/graph.py ownership            # in an instance: flag locally-authored template-owned files, stem collisions, reserved stems
   python3 tools/graph.py ownership --template # in the template: verify the shipping convention (mozak- prefix, rename ledger)
-  python3 tools/graph.py follow-ups [--now T] # every dated follow-up, due first (check prints only the due ones)
+  python3 tools/graph.py follow-ups [--now T] # every follow-up: dated ones due first, then topic ones (check prints only what fired)
+  python3 tools/graph.py follow-ups --explain [ANCHORS]  # what a topic item's anchors match, before or after it is written
+  python3 tools/graph.py follow-ups --match TEXT         # the topic items TEXT fires ('-' reads stdin)
 
 Notes are the .md files under pages/, journals/, sources/ (README.md excluded).
 A wikilink target is a note's filename stem; stems must be unique repo-wide.
@@ -25,8 +27,10 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 WIKILINK = re.compile(r"\[\[([^\]\|#\n]+)(#[^\]\|\n]*)?(\|[^\]\n]*)?\]\]")
 TITLE_RE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
@@ -170,9 +174,43 @@ def syntax_violations(text: str) -> list:
     return found
 
 
-FOLLOW_UPS = ".personal-shared/follow-ups.md"  # dated loose ends, local-only (AGENTS rule 7)
-FOLLOW_UP_RE = re.compile(r"^[-*]\s+(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(\s*(?:Z|UTC))?)?\s*\|\s*(\S.*?)\s*$")
+FOLLOW_UPS = ".personal-shared/follow-ups.md"  # follow-ups, local-only (AGENTS rule 7)
+FOLLOW_UPS_SEEN = "_generated/follow-ups-seen.json"  # the HEAD each topic item was first seen at
+FOLLOW_UP_RE = re.compile(
+    r"^[-*]\s+(?:(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})(\s*(?:Z|UTC))?)?\s*)?"
+    r"(?:\bon\s+([^|]*?)\s*)?\|\s*(\S.*?)\s*$")
 WHEN_RE = re.compile(r"^\s*(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2})\s*(?:Z|UTC))?\s*$")
+ANCHOR_RE = re.compile(  # one anchor of a topic item, then a comma or the end
+    r'\s*(?:"([^"]+)"|“([^”]+)”|\[\[([^\]|#\n]+)\]\]|(domain|tag):([^\s,"]+)'
+    r"|([a-z0-9][a-z0-9-]*))\s*(?:,|$)")
+ANCHOR_FORMS = 'a note stem, domain:<d>, tag:<t> or a "quoted phrase", comma-separated'
+ALIASES_RE = re.compile(r"^aliases:\s*\[([^\]]*)\]", re.M)
+NOTE_REF_RE = re.compile(  # a note named in text: [[stem…, or a path ending in <dir>/…/<stem>.md
+    r"\[\[([^\]\|#\n]+)|(?<![\w-])(?:pages|journals|sources)/(?:[\w.-]+/)*([\w-]+)\.md")
+ABOUT_FOLLOW_UPS_RE = re.compile(r"\bfollow-?ups?\b", re.I)
+
+
+class FollowUp(NamedTuple):
+    """One item of the follow-ups file. A dated item has `when` and no anchors; a topic item
+    has anchors, and a `when` only as its "not before"."""
+    when: object       # aware UTC datetime, or None
+    label: str         # the date as written, normalized; "" when there is none
+    line: int
+    what: str
+    anchors: tuple = ()  # ((kind, value), …), kind one of phrase / stem / domain / tag
+
+    @property
+    def topic(self) -> bool:
+        return bool(self.anchors)
+
+    @property
+    def key(self) -> str:
+        """Identity across runs: the date and the text, not the anchors, so a rename that
+        rewrites an anchor does not make the item new again."""
+        return f"{self.label}|{self.what}"
+
+    def armed_by_date(self, now) -> bool:
+        return self.when is None or self.when <= now
 
 
 def parse_when(s: str):
@@ -189,12 +227,46 @@ def parse_when(s: str):
         return None
 
 
+def parse_anchors(s: str):
+    """A topic item's `on …` part -> ((kind, value), …), or None when any of it does not
+    parse. Kinds: `phrase` ("quoted", straight or curly quotes), `stem` (bare, or written
+    as [[stem]]), `domain` and `tag`."""
+    s, out, pos = s.strip(), [], 0
+    if not s:
+        return None
+    while pos < len(s):
+        m = ANCHOR_RE.match(s, pos)
+        if not m or m.end() == pos:
+            return None
+        phrase = m.group(1) or m.group(2)
+        if phrase is not None:
+            out.append(("phrase", phrase.strip()))
+        elif m.group(3):
+            out.append(("stem", m.group(3).strip()))
+        elif m.group(4):
+            out.append((m.group(4), m.group(5)))
+        else:
+            out.append(("stem", m.group(6)))
+        pos = m.end()
+    return tuple(out)
+
+
+def anchor_label(a) -> str:
+    kind, v = a
+    return f'"{v}"' if kind == "phrase" else v if kind == "stem" else f"{kind}:{v}"
+
+
+def anchors_label(anchors) -> str:
+    return ", ".join(anchor_label(a) for a in anchors)
+
+
 def parse_follow_ups(text: str):
-    """Follow-up items from the file's text: ([(when, label, line_no, what)], [(line_no,
-    reason, line)]). An item is a top-level bullet `- <when> | <what>`; indented lines are
-    the item's own notes and headings or prose are the file's, so neither is read. Fenced
-    blocks are skipped, so a format example can sit in the file. A top-level bullet that
-    does not parse is reported, never silently dropped."""
+    """Follow-up items from the file's text: ([FollowUp], [(line_no, reason, line)]). An
+    item is a top-level bullet `- <when> | <what>`, `- on <anchors> | <what>`, or both
+    (`- <when> on <anchors> | <what>`); indented lines are the item's own notes and headings
+    or prose are the file's, so neither is read. Fenced blocks are skipped, so a format
+    example can sit in the file. A top-level bullet that does not parse is reported, never
+    silently dropped."""
     items, problems, fence = [], [], None
     for i, line in enumerate(text.split("\n"), 1):
         m = FENCE_RE.match(line)
@@ -204,77 +276,419 @@ def parse_follow_ups(text: str):
         if fence or not re.match(r"^[-*]\s+\S", line):
             continue
         m = FOLLOW_UP_RE.match(line)
-        if not m:
-            problems.append((i, "not `- YYYY-MM-DD[ HH:MMZ] | what`", line.strip()))
+        if not m or not (m.group(1) or m.group(4) is not None):
+            problems.append((i, "not `- YYYY-MM-DD[ HH:MMZ] | what` or `- on <anchors> | what`",
+                             line.strip()))
             continue
-        date, hm, z, what = m.groups()
+        date, hm, z, anchor_text, what = m.groups()
         if hm and not z:
             problems.append((i, "time without `Z` (times are UTC)", line.strip()))
             continue
-        when = parse_when(f"{date} {hm}Z" if hm else date)
-        if when is None:
-            problems.append((i, "no such date or time", line.strip()))
-            continue
-        items.append((when, f"{date} {hm}Z" if hm else date, i, what))
+        when, label = None, ""
+        if date:
+            label = f"{date} {hm}Z" if hm else date
+            when = parse_when(f"{date} {hm}Z" if hm else date)
+            if when is None:
+                problems.append((i, "no such date or time", line.strip()))
+                continue
+        anchors = ()
+        if anchor_text is not None:
+            anchors = parse_anchors(anchor_text)
+            if not anchors:
+                problems.append((i, f"anchors not understood (want {ANCHOR_FORMS})", line.strip()))
+                continue
+        items.append(FollowUp(when, label, i, what, anchors))
     return items, problems
 
 
-def follow_up_report(root: Path, now=None) -> list:
-    """The lines `check` prints for the follow-ups file: [] when there is no file or it
-    holds nothing, else one summary line, each DUE item (oldest first), each UNPARSED
-    line, and the reminder of what a due item asks of the agent. The script decides what
-    is due so the agent never compares dates itself (AGENTS rule 7)."""
+def front_matter(text: str) -> str:
+    if not text.startswith("---"):
+        return ""
+    end = text.find("\n---", 3)
+    return text[:end] if end != -1 else ""
+
+
+def note_aliases(text: str) -> list:
+    """Frontmatter aliases (flow-style `aliases: [a, b]` only — the schema's form)."""
+    m = ALIASES_RE.search(front_matter(text))
+    return [a.strip().strip("\"'") for a in m.group(1).split(",") if a.strip()] if m else []
+
+
+def topic_index(root: Path) -> dict:
+    """What topic anchors resolve against: the notes, and the derived domain and tag
+    membership (frontmatter, as `domains` and `tags` read it)."""
+    notes, _ = load(root)
+    idx = {"notes": notes, "domain": {}, "tag": {}}
+    for stem, n in notes.items():
+        for d in note_domains(n["text"]):
+            idx["domain"].setdefault(d, set()).add(stem)
+        for t in note_tags(n["text"]):
+            idx["tag"].setdefault(t, set()).add(stem)
+    return idx
+
+
+def resolve_anchor(a, idx):
+    """(words, stems) an anchor stands for, or None when it names nothing. Words are what
+    text matching looks for; stems are the notes whose touch fires it. A stem gives its
+    stem, title and aliases. A domain gives its name and its MOC's words as words (every
+    member's title would be noise in prose) and all its notes, MOC included, as stems. A
+    tag gives its name and the notes carrying it."""
+    kind, v = a
+    notes = idx["notes"]
+    if kind == "phrase":
+        return ({v}, set()) if norm_text(v) else None
+
+    def words_of(stem):
+        n = notes[stem]
+        return {stem.replace("-", " "), n["title"], *note_aliases(n["text"])}
+
+    if kind == "stem":
+        return (words_of(v), {v}) if v in notes else None
+    members = set(idx[kind].get(v, ()))
+    if kind == "domain" and f"moc-{v}" in notes:
+        members.add(f"moc-{v}")
+        return {v.replace("-", " ")} | words_of(f"moc-{v}"), members
+    return ({v.replace("-", " ").replace("/", " ")}, members) if members else None
+
+
+def norm_text(s: str) -> str:
+    """Lower case, accents dropped, every run of other than letters and digits one space:
+    `Open-Weight`, `open weight` and `open_weight` read alike."""
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    return re.sub(r"[\W_]+", " ", s).strip()
+
+
+def phrase_rx(phrase: str):
+    """A whole-word matcher for one phrase over norm_text output, its last word taking a
+    simple plural either way (`model` and `models` match each other); None for a phrase
+    under three letters, which would match noise."""
+    ws = norm_text(phrase).split()
+    if len("".join(ws)) < 3:
+        return None
+    last = ws[-1]
+    if len(last) > 3 and last.endswith("s") and not last.endswith(("ss", "us", "is")):
+        last = last[:-1]
+    body = r"\s+".join(re.escape(w) for w in ws[:-1] + [last])
+    return re.compile(r"(?<![^\W_])" + body + r"(?:s|es)?(?![^\W_])")
+
+
+class Watch(NamedTuple):
+    item: FollowUp
+    words: tuple        # ((shown, compiled matcher), …)
+    stems: frozenset
+    unresolved: tuple   # labels of the anchors that name nothing
+
+
+def build_watches(items, idx) -> list:
+    out = []
+    for it in items:
+        if not it.topic:
+            continue
+        words, stems, bad = [], set(), []
+        for a in it.anchors:
+            r = resolve_anchor(a, idx)
+            if r is None:
+                bad.append(anchor_label(a))
+                continue
+            words += sorted(r[0], key=str.lower)
+            stems |= r[1]
+        seen, rxs = set(), []
+        for w in words:
+            rx = phrase_rx(w)
+            if rx is not None and rx.pattern not in seen:
+                seen.add(rx.pattern)
+                rxs.append((w, rx))
+        out.append(Watch(it, tuple(rxs), frozenset(stems), tuple(bad)))
+    return out
+
+
+def mentions_follow_ups(text: str) -> bool:
+    """Text about the follow-ups themselves (listing them, writing one) is not matched:
+    otherwise reading the list out would fire every item on it."""
+    return bool(ABOUT_FOLLOW_UPS_RE.search(text))
+
+
+def referenced_stems(text: str, notes) -> set:
+    found = ((m.group(1) or m.group(2) or "").strip() for m in NOTE_REF_RE.finditer(text))
+    return {s for s in found if s in notes}
+
+
+def watch_hits(watches, text="", stems=(), notes=None) -> list:
+    """[(watch, reasons)] for each watch that `text` fires (its words, or a note it names by
+    [[link]] or path) or the touched `stems` fire. Reasons: the matched words in quotes and
+    the notes as [[stem]]."""
+    norm = norm_text(text) if text else ""
+    touched = set(stems) | (referenced_stems(text, notes) if text and notes else set())
+    out = []
+    for w in watches:
+        reasons = [f'"{shown}"' for shown, rx in w.words if norm and rx.search(norm)]
+        reasons += [f"[[{s}]]" for s in sorted(w.stems & touched)]
+        if reasons:
+            out.append((w, reasons))
+    return out
+
+
+def follow_up_arming(root: Path, items) -> dict:
+    """{key: armed} for the topic items, recording in FOLLOW_UPS_SEEN (gitignored,
+    disposable) the HEAD each was first seen at. An item arms once HEAD moves past that
+    commit: the session that wrote it ends in a commit (rule 7), so its own edits and its
+    closing summary never trip it. Without git every item counts as armed; a lost state
+    file is re-recorded, which only delays arming to the next commit."""
+    keys = sorted({it.key for it in items if it.topic})
+    if not keys:
+        return {}
+    head = (_git(root, "rev-parse", "--verify", "-q", "HEAD") or "").strip() or None
+    p = root / FOLLOW_UPS_SEEN
+    try:
+        seen = json.loads(p.read_text(encoding="utf-8"))
+        seen = seen if isinstance(seen, dict) else {}
+    except (OSError, ValueError):
+        seen = {}
+    state = {k: (seen[k] if k in seen else head) for k in keys}
+    if state != seen:
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return {k: head is None or state[k] != head for k in keys}
+
+
+def session_changes(root: Path):
+    """(stems, text) of the note changes not yet committed: the changed and new notes, and
+    the lines they add (a line about follow-ups dropped, per mentions_follow_ups). None
+    without git or a first commit."""
+    diff = _git(root, "diff", "HEAD", "--unified=0", "--no-color", "--no-ext-diff", "--", *NOTE_DIRS)
+    if diff is None:
+        return None
+    names = _git(root, "diff", "HEAD", "--name-only", "--", *NOTE_DIRS) or ""
+    new = [p for p in (_git(root, "ls-files", "--others", "--exclude-standard", "--", *NOTE_DIRS)
+                       or "").split("\n") if p.endswith(".md")]
+    stems = {Path(p).stem for p in names.split("\n") + new if p.endswith(".md")}
+    added = [ln[1:] for ln in diff.split("\n") if ln.startswith("+") and not ln.startswith("+++")]
+    for p in new:
+        try:
+            added += (root / p).read_text(encoding="utf-8").split("\n")
+        except (OSError, UnicodeDecodeError):
+            pass
+    return stems, "\n".join(ln for ln in added if not mentions_follow_ups(ln))
+
+
+def _watched(topics) -> str:
+    labels = list(dict.fromkeys(anchor_label(a) for it in topics for a in it.anchors))
+    return ", ".join(labels[:4]) + (f", +{len(labels) - 4} more" if len(labels) > 4 else "")
+
+
+def _via(reasons) -> str:
+    return ", ".join(reasons[:3]) + (f", +{len(reasons) - 3} more" if len(reasons) > 3 else "")
+
+
+def read_follow_ups(root: Path):
+    """(items, problems), or None when the file does not exist. Raises OSError or
+    UnicodeDecodeError on an unreadable file."""
     p = root / FOLLOW_UPS
     if not p.is_file():
-        return []
+        return None
+    return parse_follow_ups(p.read_text(encoding="utf-8"))
+
+
+def follow_up_report(root: Path, now=None, about=None) -> list:
+    """The lines `check` prints for the follow-ups file: [] when there is no file or it
+    holds nothing, else one summary line, each DUE item (oldest first), each topic item
+    TOUCHED, each UNRESOLVED anchor and UNPARSED line, and the reminder of what a reported
+    item asks of the agent. A topic item is touched when it is armed (follow_up_arming), past
+    its "not before", and matched by the note changes not yet committed (the notes, and the
+    text they add) or by `about`, the closing check's summary of the session. The script
+    decides, so the agent never compares dates or judges topics itself (AGENTS rule 7)."""
     try:
-        items, problems = parse_follow_ups(p.read_text(encoding="utf-8"))
+        parsed = read_follow_ups(root)
     except (OSError, UnicodeDecodeError) as e:
         return [f"follow-ups: cannot read {FOLLOW_UPS} ({e.__class__.__name__})"]
-    if not items and not problems:
+    if parsed is None or parsed == ([], []):
         return []
+    items, problems = parsed
     now = now or datetime.now(timezone.utc)
-    ordered = sorted(items, key=lambda it: (it[0], it[2]))
-    due = [it for it in ordered if it[0] <= now]
-    pending = [it for it in ordered if it[0] > now]
+    dated = sorted((it for it in items if not it.topic), key=lambda it: (it.when, it.line))
+    due = [it for it in dated if it.when <= now]
+    pending = [it for it in dated if it.when > now]
+    topics = [it for it in items if it.topic]
     head = f"follow-ups: {len(due)} due, {len(pending)} pending"
-    head += f" (next {pending[0][1]})" if pending else ""
+    head += f" (next {pending[0].label})" if pending else ""
+    head += f", {len(topics)} on topics ({_watched(topics)})" if topics else ""
     lines = [head + f" — {FOLLOW_UPS}"]
-    lines += [f"  DUE {label}  {what}" for _, label, _, what in due]
+    lines += [f"  DUE {it.label}  {it.what}" for it in due]
+    hits, unresolved = {}, []
+    if topics:
+        idx = topic_index(root)
+        watches = build_watches(topics, idx)
+        armed = follow_up_arming(root, items)
+        live = [w for w in watches if armed.get(w.item.key) and w.item.armed_by_date(now)]
+        changes = session_changes(root)
+        if changes:
+            for w, rs in watch_hits(live, changes[1], changes[0], idx["notes"]):
+                hits.setdefault(w.item.line, (w, []))[1].extend(rs)
+        if about and not mentions_follow_ups(about):
+            for w, rs in watch_hits(live, about, (), idx["notes"]):
+                hits.setdefault(w.item.line, (w, []))[1].extend(f"{r} in --about" for r in rs)
+        unresolved = [(w.item.line, a) for w in watches for a in w.unresolved]
+    for _, (w, rs) in sorted(hits.items()):
+        lines.append(f"  TOUCHED on {anchors_label(w.item.anchors)}  {w.item.what}  (via {_via(rs)})")
+    lines += [f"  UNRESOLVED {FOLLOW_UPS}:{ln} anchor {a} names no note, domain or tag"
+              for ln, a in unresolved]
     lines += [f"  UNPARSED {FOLLOW_UPS}:{ln} {why}: {raw}" for ln, why, raw in problems]
-    if due:
-        lines.append("  → end the next reply with a \"Follow-ups due\" section: the DUE items, "
-                     "then the count line (AGENTS rule 7)")
+    if due or hits:
+        lines.append("  → end the next reply with a \"Follow-ups due\" section: the DUE and TOUCHED "
+                     "items, then the count line (AGENTS rule 7)")
     return lines
 
 
 def cmd_follow_ups(root: Path, now=None) -> int:
-    """Every follow-up, due first, then pending by time — the full view `check` keeps
-    short. `now` previews a later session (`--now 2026-12-08T09:00Z`)."""
-    p = root / FOLLOW_UPS
-    if not p.is_file():
-        print(f"follow-ups: none — no {FOLLOW_UPS} (AGENTS rule 7 defines it)")
-        return 0
+    """Every follow-up: dated ones due first, then pending by time, then topic items with
+    whether each is armed — the full view `check` keeps short. `now` previews a later
+    session (`--now 2026-12-08T09:00Z`)."""
     try:
-        items, problems = parse_follow_ups(p.read_text(encoding="utf-8"))
+        parsed = read_follow_ups(root)
     except (OSError, UnicodeDecodeError) as e:
         print(f"follow-ups: cannot read {FOLLOW_UPS} ({e})")
         return 1
+    if parsed is None:
+        print(f"follow-ups: none — no {FOLLOW_UPS} (AGENTS rule 7 defines it)")
+        return 0
+    items, problems = parsed
     now = now or datetime.now(timezone.utc)
-    ordered = sorted(items, key=lambda it: (it[0], it[2]))
-    due = [it for it in ordered if it[0] <= now]
-    pending = [it for it in ordered if it[0] > now]
-    print(f"follow-ups at {now:%Y-%m-%d %H:%MZ}: {len(due)} due, {len(pending)} pending — {FOLLOW_UPS}")
-    for _, label, _, what in due:
-        print(f"  DUE      {label:<17}  {what}")
-    for _, label, _, what in pending:
-        print(f"  pending  {label:<17}  {what}")
+    dated = sorted((it for it in items if not it.topic), key=lambda it: (it.when, it.line))
+    due = [it for it in dated if it.when <= now]
+    pending = [it for it in dated if it.when > now]
+    topics = [it for it in items if it.topic]
+    print(f"follow-ups at {now:%Y-%m-%d %H:%MZ}: {len(due)} due, {len(pending)} pending, "
+          f"{len(topics)} on topics — {FOLLOW_UPS}")
+    for it in due:
+        print(f"  DUE      {it.label:<17}  {it.what}")
+    for it in pending:
+        print(f"  pending  {it.label:<17}  {it.what}")
+    if topics:
+        idx = topic_index(root)
+        armed = follow_up_arming(root, items)
+        for w in build_watches(topics, idx):
+            it = w.item
+            state = (f"not before {it.label}" if not it.armed_by_date(now)
+                     else "armed" if armed.get(it.key) else "arms at the next commit")
+            print(f"  topic    on {anchors_label(it.anchors)}  {it.what}  [{state}]")
+            for a in w.unresolved:
+                print(f"  UNRESOLVED {FOLLOW_UPS}:{it.line} anchor {a} names no note, domain or tag")
     for ln, why, raw in problems:
         print(f"  UNPARSED {FOLLOW_UPS}:{ln} {why}: {raw}")
     return 0
 
 
-def cmd_check(root: Path, now=None) -> int:
+def cmd_follow_up_explain(root: Path, anchor_text=None) -> int:
+    """What each anchor stands for: the words text matching looks for and how many notes
+    count as touching it. For every topic item in the file, or for `anchor_text` (a line's
+    `on …` part) before it is written, so an anchor is checked when it is chosen rather than
+    discovered wrong when it fails to fire."""
+    if anchor_text:
+        anchors = parse_anchors(re.sub(r"^\s*on\s+", "", anchor_text))
+        if not anchors:
+            print(f"explain: anchors not understood (want {ANCHOR_FORMS})")
+            return 1
+        items = [FollowUp(None, "", 0, "(not written yet)", anchors)]
+    else:
+        try:
+            parsed = read_follow_ups(root)
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"follow-ups: cannot read {FOLLOW_UPS} ({e})")
+            return 1
+        items = [it for it in (parsed[0] if parsed else []) if it.topic]
+        if not items:
+            print("explain: no topic follow-ups")
+            return 0
+    idx = topic_index(root)
+    for it in items:
+        print(f"on {anchors_label(it.anchors)}  {it.what}")
+        for a in it.anchors:
+            r = resolve_anchor(a, idx)
+            if r is None:
+                print(f"  {anchor_label(a)}: UNRESOLVED: names no note, domain or tag")
+                continue
+            words = [w for w in sorted(r[0], key=str.lower) if phrase_rx(w)]
+            shown = ", ".join(f'"{w}"' for w in words[:8]) + (f", +{len(words) - 8} more" if len(words) > 8 else "")
+            print(f"  {anchor_label(a)}: words {shown or '(none)'}; notes {len(r[1])}")
+    return 0
+
+
+def cmd_follow_up_match(root: Path, text: str, now=None) -> int:
+    """The topic items `text` fires: what any agent runs on a message or a summary, and the
+    matching the Claude Code hook calls. An armed hit prints as MATCH; a hit on an item not
+    armed yet, or before its "not before", prints in lower case with the reason."""
+    try:
+        parsed = read_follow_ups(root)
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"follow-ups: cannot read {FOLLOW_UPS} ({e})")
+        return 1
+    topics = [it for it in (parsed[0] if parsed else []) if it.topic]
+    if not topics:
+        print("match: no topic follow-ups")
+        return 0
+    if mentions_follow_ups(text):
+        print("match: the text is about follow-ups themselves, so it is not matched")
+        return 0
+    now = now or datetime.now(timezone.utc)
+    idx = topic_index(root)
+    armed = follow_up_arming(root, parsed[0])
+    hits = watch_hits(build_watches(topics, idx), text, (), idx["notes"])
+    print(f"match: {len(hits)} of {len(topics)} topic follow-up(s) fire")
+    for w, rs in hits:
+        it = w.item
+        why = (f"not before {it.label}" if not it.armed_by_date(now)
+               else None if armed.get(it.key) else "not armed yet: set since the last commit")
+        tag = "MATCH" if why is None else "match"
+        print(f"  {tag}  on {anchors_label(it.anchors)}  {it.what}  (via {_via(rs)})"
+              + (f"  [{why}]" if why else ""))
+    return 0
+
+
+def rewrite_follow_up_stems(root: Path, mapping: dict) -> int:
+    """Repoint the follow-ups file at renamed stems ({old: new}): stem anchors, bare or
+    [[…]], and wikilinks and note paths anywhere in it, so a rename never strands an item
+    on a stem that no longer exists. Returns the number of rewrites; the file is untouched
+    when there are none."""
+    p = root / FOLLOW_UPS
+    if not mapping or not p.is_file():
+        return 0
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return 0
+    count = 0
+
+    def anchor_sub(m):
+        nonlocal count
+        v = (m.group(3) or m.group(6) or "").strip()
+        if v in mapping and not (m.group(1) or m.group(2)):
+            count += 1
+            return m.group(0).replace(v, mapping[v], 1)
+        return m.group(0)
+
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        m = FOLLOW_UP_RE.match(line)
+        if m and m.group(4) and parse_anchors(m.group(4)):
+            seg = ANCHOR_RE.sub(anchor_sub, m.group(4))
+            lines[i] = line[:m.start(4)] + seg + line[m.end(4):]
+    text2 = "\n".join(lines)
+    for old, new in mapping.items():
+        text2, k = re.subn(r"\[\[" + re.escape(old) + r"(?=[\]#\|])", "[[" + new, text2)
+        text2, j = re.subn(r"((?<![\w-])(?:pages|journals|sources)/(?:[\w.-]+/)*)" + re.escape(old)
+                           + r"\.md", lambda m: m.group(1) + new + ".md", text2)
+        count += k + j
+    if text2 != text:
+        p.write_text(text2, encoding="utf-8")
+        print(f"rewrote {FOLLOW_UPS}")
+    return count
+
+
+def cmd_check(root: Path, now=None, about=None) -> int:
     notes, dupes = load(root)
     by_slug = {slugify(s): s for s in notes}
     out = {s: [] for s in notes}
@@ -345,8 +759,8 @@ def cmd_check(root: Path, now=None) -> int:
         print(f"  → {len(syntax)} use(s) of syntax AGENTS rule 3 bans in note bodies; the rule says "
               "what to write instead. Captures in sources/ are not scanned (verbatim, immutable).")
     print("index: _generated/links.json")
-    try:                       # dated follow-ups (rule 7): advisory, never changes the exit
-        for line in follow_up_report(root, now):
+    try:                       # follow-ups (rule 7): advisory, never changes the exit
+        for line in follow_up_report(root, now, about):
             print(line)
     except Exception as e:
         print(f"follow-ups: skipped ({e.__class__.__name__})")
@@ -389,6 +803,8 @@ def cmd_rename(root: Path, old: str, new: str) -> int:
             p.write_text(text2, encoding="utf-8")
             touched += 1
             print(f"rewrote {p.relative_to(root)}")
+    if rewrite_follow_up_stems(root, {old: new}):
+        touched += 1
     src = root / notes[old]["path"]
     dst = src.with_name(new + ".md")
     src.rename(dst)
@@ -504,6 +920,8 @@ def cmd_migrate(root: Path) -> int:
             p.write_text(text2, encoding="utf-8")
             touched += 1
             print(f"rewrote {p.relative_to(root)}")
+    if rewrite_follow_up_stems(root, dict(todo)):   # follow-ups anchored on a renamed stem
+        touched += 1
     for o, n in todo:
         if hits[o]:
             print(f"migrate: [[{o}]] -> [[{n}]]  ({hits[o]} link(s))")
@@ -668,7 +1086,10 @@ def main() -> int:
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent,
                     help="repo root (default: parent of tools/)")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("check")
+    p_check = sub.add_parser("check")
+    p_check.add_argument("--about", default=None, metavar="TEXT",
+                         help="at the closing check: one line on what the session discussed, "
+                              "matched against topic follow-ups (AGENTS rule 7)")
     p_back = sub.add_parser("backlinks")
     p_back.add_argument("stem")
     p_ren = sub.add_parser("rename")
@@ -688,15 +1109,26 @@ def main() -> int:
     p_fu = sub.add_parser("follow-ups")
     p_fu.add_argument("--now", default=None, metavar="T",
                       help="evaluate at this UTC time (YYYY-MM-DD[THH:MMZ]) instead of now")
+    fu_mode = p_fu.add_mutually_exclusive_group()
+    fu_mode.add_argument("--explain", nargs="?", const="", default=None, metavar="ANCHORS",
+                         help="what each topic item's anchors match; with ANCHORS (a line's "
+                              "`on …` part), what they would match before the line is written")
+    fu_mode.add_argument("--match", default=None, metavar="TEXT",
+                         help="the topic follow-ups TEXT fires ('-' reads stdin)")
     args = ap.parse_args()
     if args.cmd == "check":
-        return cmd_check(args.root)
+        return cmd_check(args.root, about=args.about)
     if args.cmd == "follow-ups":
         now = None
         if args.now is not None:
             now = parse_when(args.now)
             if now is None:
                 sys.exit(f"error: --now {args.now!r} is not YYYY-MM-DD or YYYY-MM-DD HH:MMZ")
+        if args.explain is not None:
+            return cmd_follow_up_explain(args.root, args.explain)
+        if args.match is not None:
+            text = sys.stdin.read() if args.match == "-" else args.match
+            return cmd_follow_up_match(args.root, text, now)
         return cmd_follow_ups(args.root, now)
     if args.cmd == "migrate":
         return cmd_migrate(args.root)

@@ -45,6 +45,28 @@ gate in CI too, add a step that sets up the template remote first — `git remot
 template <url> && git fetch template && python3 tools/graph.py ownership --strict` — since
 `actions/checkout` doesn't configure it.
 
+Optional, Claude Code only: fire topic follow-ups (AGENTS rule 7) when the topic comes up.
+`check` matches them against the session's note changes and its `--about` line, so on its own
+an item fires at the close. The shipped hook `tools/hooks/claude-follow-ups.py` fires it as the
+conversation reaches it: it matches your messages, the input of every tool call (notes read or
+edited, commands, searches) and the agent's final reply of each turn, and tells the agent at
+once. Enable it per clone in `.claude/settings.local.json`, which stays local (merge the `hooks`
+key if the file exists):
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/hooks/claude-follow-ups.py\""}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/hooks/claude-follow-ups.py\""}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/hooks/claude-follow-ups.py\""}]}]
+  }
+}
+```
+
+It reads documented hook fields only, never the session transcript, keeps per-session state in
+`_generated/follow-up-sessions/`, and costs a few tens of milliseconds per event. Other agents
+get the same matching from `python3 tools/graph.py follow-ups --match "<text>"`.
+
 Then `python3 tools/recipes/policy.py check`. On a fresh instance it creates
 `.personal-shared/acquisition-policy.toml` as a commented skeleton and exits 2, printing four
 decisions as questions with every option explained: how far the agent may climb the ladder, how

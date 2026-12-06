@@ -34,7 +34,7 @@ user-visible yet is never shipped or overwritten by upstream (SYNC).
 | `tools/` | `graph.py` — check / backlinks / rename / migrate / tags / domains / ownership / follow-ups. `migrations/` — the append-only ledger of shipped stem renames that `migrate` replays (rule 6). `bootstrap.py` — instance birth as a checklist (SETUP §1–§3, Born by clone through Make it yours): template remote, both gates, the empty personal-context skeleton and whether its questions were asked, an instance README, a journal of its own; prints ✓/✗ with the exact next command, exits 0 only when ready, asks nothing and prefills nothing itself. `annotate.py` — serve a render locally with a live-refreshing annotation overlay + capture per-passage re-prompts to `annotations.md` ([pages/mozak-report-annotation-loop.md](pages/mozak-report-annotation-loop.md)). `recipes/` — executable typed transformations with contract headers (catalog: `grep -rA4 "^# recipe:" tools/recipes/`); check there before hand-rolling, promote on second hand-roll (rule of two). **Zero-install core:** `graph.py`, `annotate.py`, `bootstrap.py`, the hooks, the tests and CI import Python **stdlib only** and run under a bare `python3` — a fresh clone works with nothing installed, and that must stay true. Recipes are the one ring outside that line: they may declare dependencies (external binaries, or Python packages via inline script metadata), are opt-in and standalone, and are never imported or invoked by the core — declaration mechanism, runner and fallback in [tools/recipes/README.md](tools/recipes/README.md). |
 | `_generated/` | Derived artifacts — **all gitignored**, nothing here is source-of-truth. `links.json`: the mechanical index, never hand-edit; `check` rebuilds it before and after edits (rule 7), pulls (SYNC ritual), and clones (SETUP smoke test). `presentations/<yyyy-mm-dd>-<slug>/`: agent-rendered outputs synthesized FROM the graph (reports, HTML, PDF) — disposable renderings; any new insight they contain is distilled back into `pages/` first (a render is never an insight's only home) and every render leaves a journal line naming its source notes. |
 | `.private/` | Local-only **private zone** — the user's own notes and files. **Hard rule: the agent never reads, opens, or greps anything here unless the user explicitly approves access for that request** (it holds material the user chose to withhold from the agent). Only an empty `.gitkeep` is tracked (so the zone exists in a fresh clone); every real file is gitignored — never tracked, never in history — and nothing readable ever ships, keeping the never-read rule absolute. |
-| `.personal-shared/` | Local-only **personal context** (what tracked files may say about it: rule 11) — personal facts (name, measurements, preferences, locale) that make answers concrete, and the **personal documents** the graph reasons from but git must not hold (a contract, a letter, a statement: `archive/` is tracked, so those land here instead, fronted by a thin `sources/` capture that carries the analysis, not the specifics). **Both the user and the agent may view AND edit it**, and the agent reads/uses it freely; it maintains a top-level index of what's stored in `.personal-shared/README.md`, generating that README if absent. The repo's dated follow-ups live here too (rule 7). **Environment truth lives here and outranks probing:** the shell an agent runs in may not be the user's machine (VM, container, remote host), so `lsb_release`, package and hardware queries describe *that shell* only — read this zone before any environment-dependent claim or recommendation and treat it as authoritative, report a probe as a probe of wherever the session runs, and when the fact is missing here, ask rather than infer it from the shell. But it is **never committed**: only an empty `.gitkeep` is tracked; the README and all content stay local. The complement to `.private/`: shared with the agent, withheld from git. |
+| `.personal-shared/` | Local-only **personal context** (what tracked files may say about it: rule 11) — personal facts (name, measurements, preferences, locale) that make answers concrete, and the **personal documents** the graph reasons from but git must not hold (a contract, a letter, a statement: `archive/` is tracked, so those land here instead, fronted by a thin `sources/` capture that carries the analysis, not the specifics). **Both the user and the agent may view AND edit it**, and the agent reads/uses it freely; it maintains a top-level index of what's stored in `.personal-shared/README.md`, generating that README if absent. The repo's follow-ups live here too (rule 7). **Environment truth lives here and outranks probing:** the shell an agent runs in may not be the user's machine (VM, container, remote host), so `lsb_release`, package and hardware queries describe *that shell* only — read this zone before any environment-dependent claim or recommendation and treat it as authoritative, report a probe as a probe of wherever the session runs, and when the fact is missing here, ask rather than infer it from the shell. But it is **never committed**: only an empty `.gitkeep` is tracked; the README and all content stay local. The complement to `.private/`: shared with the agent, withheld from git. |
 
 ## Authoring rules (MUST)
 
@@ -92,15 +92,28 @@ user-visible yet is never shipped or overwritten by upstream (SYNC).
    with `policy.py set key=value`, and never pre-answers or infers one; consent is asked last,
    after the rest. Web acquisition waits until `check` exits 0. Asked, not relayed, is what
    makes the consent informed rather than quietly skipped.
-   **`check` also reads the repo's dated follow-ups**, `.personal-shared/follow-ups.md`:
-   loose ends to pick up at the first session after a set time, one top-level bullet each,
-   `- YYYY-MM-DD HH:MMZ | what to pick up` (UTC; a bare date means 00:00Z). A follow-up is
-   neither an alarm (it surfaces only when a session runs) nor deferred work waiting on a
-   trigger. The script decides what is due, never the agent's own reading of dates: `check`
-   prints each due item and one line counting what is still pending (`graph.py follow-ups`
-   lists them all). **When `check` lists anything due, the agent ends its next reply with a
-   "Follow-ups due" section** — the due items, then that count line; nothing due, no section.
-   The agent adds a follow-up when the user asks for one or accepts a dated re-check the
+   **`check` also reads the repo's follow-ups**, `.personal-shared/follow-ups.md`: loose
+   ends to pick up at the first session after a set time, or the next time a topic comes up,
+   one top-level bullet each. A dated one is `- YYYY-MM-DD HH:MMZ | what to pick up` (UTC; a
+   bare date means 00:00Z). A topic one is `- on <anchors> | what to pick up`, its anchors
+   comma-separated: a note stem, `domain:<d>`, `tag:<t>`, or a `"quoted phrase"`; a date
+   before `on` means not before that time. The agent writes the user's own words as a phrase
+   beside any graph anchor it adds, and previews the anchors with `graph.py follow-ups
+   --explain 'on …'` before saving the line. A follow-up is neither an alarm (it surfaces only
+   when a session runs) nor deferred work waiting on a trigger, nor a standing rule: it fires
+   once, and "every time X, do Y" belongs in a note. The script decides what is due and what a
+   topic item matched, never the agent's own reading of dates or of the conversation; the
+   agent may raise a topic item the script missed (a paraphrase), and never sets aside one the
+   script reported. `check` prints each due item, each topic item TOUCHED by the note changes
+   not yet committed, and one line counting the rest (`graph.py follow-ups` lists them all).
+   `check` arms a topic item once a commit lands after it was first seen, and the hook once a
+   later session starts, so the session that wrote it never trips it. The closing `check`
+   carries `--about "…"`, one line on what the session discussed, so talk that changed no note
+   is matched too; the opt-in Claude Code hook (SETUP §2) matches the conversation as it
+   happens. **When `check` or the hook reports anything due
+   or touched, the agent ends its next reply with a "Follow-ups due" section**: those items,
+   then the count line when `check` printed one; nothing reported, no section.
+   The agent adds a follow-up when the user asks for one or accepts a re-check the
    agent proposed, acts on one only when asked, and deletes its line once it is handled,
    logging the handling where this rule routes logs. The file is created on first use and
    listed in the zone's README; like the rest of `.personal-shared/`, it is never committed.

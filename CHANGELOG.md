@@ -14,6 +14,49 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-05
+
+- **Follow-ups can wait for a topic, not only a time.** "Next time we discuss open models, do
+  X" had no home: a dated follow-up fires at a clock time, and nothing in the system knew what
+  a session was about. A topic item is `- on <anchors> | what`, its anchors a note stem,
+  `domain:<d>`, `tag:<t>` or a `"quoted phrase"`; a date before `on` means not before.
+  - **The script decides what fired; the agent only adds.** Anchors expand from the graph,
+    never stored twice: a stem gives its stem, title and aliases, a domain its name and its
+    MOC's words plus every member note, a tag its notes. Matching ignores case and accents,
+    treats a hyphen as a space, takes a simple plural and whole words only, and counts a note
+    named by `[[link]]` or path as touched. The agent may raise an item the script missed (a
+    paraphrase) and never sets aside one the script reported. Its interpretation is confined to
+    choosing anchors, which `follow-ups --explain 'on …'` previews before the line is saved; the
+    user's own words go in as a phrase beside any graph anchor.
+  - **Where it fires.** `check` reports TOUCHED for armed items matched by the note changes not
+    yet committed (the notes, and the text they add) and by `--about "…"`, the closing check's
+    one-line summary of the session, so talk that changed no note counts too. That is the floor
+    every agent has. The opt-in Claude Code hook `tools/hooks/claude-follow-ups.py` (SETUP §2)
+    fires an item as the conversation reaches it, on the user's message, any tool call's input
+    and the agent's final reply of each turn; a hit at the end of a turn makes the agent continue
+    and raise it. `follow-ups --match "<text>"` gives any other agent the same matching.
+  - **The session that sets an item never trips it.** "Next time we discuss X" is said while
+    discussing X. `check` records the HEAD each item was first seen at
+    (`_generated/follow-ups-seen.json`) and arms it once a commit lands after; the hook arms
+    per session (items present at the session's first event, or before a six-hour idle gap)
+    and fires each item at most once per session.
+  - **Text about follow-ups is not matched.** Listing the file, writing an item, or a journal
+    line about handling one would otherwise fire everything it names.
+  - **Renames carry the file.** `rename` and `migrate` repoint stem anchors, wikilinks and note
+    paths in the follow-ups file, and `check` reports an anchor that names nothing as
+    UNRESOLVED, so a deleted note cannot silently strand an item.
+  - **The hook reads documented hook fields only.** It does not parse the session transcript:
+    Claude Code documents that format as internal and liable to change, and the file can lag
+    the turn. The cost is the agent's short text between tool calls, which no documented field
+    carries; the ROADMAP holds the transcript scan with the gate that re-opens it.
+
+  The normative text is in AGENTS rule 7, and SETUP §2 has the hook's settings. A rule 9 sweep of
+  both repos for the convention's terms found one other statement of it, the `.personal-shared/`
+  row, which now says follow-ups rather than dated follow-ups. 32 new tests
+  (22 in `tools/tests/test_follow_ups.py`, 10 in `tools/tests/test_follow_up_hook.py`) use
+  fixed clocks, temp repos and, where git is installed, real commits; the suite now runs 192
+  tests under bare `python3`.
+
 ## 2026-12-04
 
 - **`check` surfaces dated follow-ups.** An instance's research session ended on a re-check
