@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # recipe: yt-transcript
-# input:  YouTube URL, or an existing .json3/.vtt subtitle file via --sub
-# output: clean transcript text on stdout (VTT rolling repeats collapsed; json3 has none)
-# needs:  URL mode: yt-dlp + a JS runtime + yt-dlp-ejs (SETUP §6, Ingestion toolchain); --sub: nothing
-# usage:  python3 tools/recipes/yt-transcript.py <url> [--lang en] [--keep-timestamps]
-#         python3 tools/recipes/yt-transcript.py --sub path/to/file.json3
+# input:  YouTube URL; or a .json3/.srv3/.vtt subtitle file via --sub; or a pasted transcript panel via --panel
+# output: clean transcript text on stdout (VTT repeats collapsed; a panel becomes stamped paragraphs under chapters)
+# needs:  URL mode: yt-dlp + a JS runtime + yt-dlp-ejs (SETUP §6, Ingestion toolchain); --sub, --panel: nothing
+# usage:  python3 tools/recipes/yt-transcript.py <url> [--lang en] [--keep-timestamps] | --sub FILE | --panel FILE|-
+
 """Fetch and/or clean a YouTube transcript into capture-ready plain text.
 
 Prefers **json3**, YouTube's native timed-text JSON: one event per caption group,
@@ -25,9 +25,22 @@ URL mode is web acquisition, so it is gated on `[consent].acknowledged` like eve
 fetch recipe, and it hands `.personal-shared/cookies.txt` to yt-dlp when the jar is
 present and `advanced_acquisition` is set (rung T5 — age-restricted or members-only
 content; public captions need no cookies). `--sub` mode is offline and ungated.
+
+**A refusal is not an absence.** When YouTube answers 429 or 403, demands a bot check,
+or yt-dlp asks for browser impersonation, the captions still exist; the host has said
+no, and the acquisition ladder's rule is to stop (honour Retry-After, never retry from
+elsewhere; impersonation, rung T3, is never automatic). The next step is rung T6: the user copies
+the video page's transcript panel and `--panel` cleans the paste, offline and ungated.
+Whisper is for videos with no captions at all. The failure message says which case
+yt-dlp's own output points to, rather than guessing "no captions" for every failure.
+
+A stale yt-dlp is the other quiet failure: its challenge solver can be present, so `-v`
+reports nothing missing, and still fail every challenge. yt-dlp's version is its build
+date, so the runtime check also warns when that date is more than STALE_DAYS old.
 """
 
 import argparse
+import datetime as dt
 import json
 import re
 import shutil
@@ -136,6 +149,33 @@ def runtime_warnings(report) -> list:
     return out
 
 
+STALE_DAYS = 30
+VERSION_LINE = re.compile(r"^\[debug\] yt-dlp version (?:\S+@)?(\d{4})\.(\d{2})\.(\d{2})", re.M)
+
+
+def version_date(text: str):
+    """The build date in yt-dlp's `-v` header (`nightly@2026.12.06.003813`,
+    `stable@2025.10.22`, or a bare `2023.03.04` from older builds), or None."""
+    m = VERSION_LINE.search(text)
+    if not m:
+        return None
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def age_warnings(built, today, limit: int = STALE_DAYS) -> list:
+    """A build older than `limit` days -> one warning line. YouTube changes its player
+    often, and a stale solver fails while yt-dlp still lists it as present."""
+    if built is None or (today - built).days <= limit:
+        return []
+    return [f"warning: this yt-dlp was built {built.isoformat()}, {(today - built).days} days "
+            "ago. YouTube changes its player often, and a stale challenge solver fails while "
+            "yt-dlp still lists it as present, so formats and captions can go missing. "
+            "Upgrade before blaming the video. " + SETUP_FIX]
+
+
 def check_runtime() -> None:
     """Ask yt-dlp itself, offline: `-v` with no URL prints its header and exits 2. A
     runtime on PATH proves neither that yt-dlp accepts its version nor that the solver
@@ -145,11 +185,55 @@ def check_runtime() -> None:
         r = subprocess.run(["yt-dlp", "-v"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return
-    warnings = runtime_warnings(parse_debug_header(r.stderr + "\n" + r.stdout))
+    header = r.stderr + "\n" + r.stdout
+    warnings = runtime_warnings(parse_debug_header(header))
+    warnings += age_warnings(version_date(header), dt.date.today())
     for w in warnings:
         print(w, file=sys.stderr)
     if warnings:
         print("Continuing on the degraded path.", file=sys.stderr)
+
+
+# The host's refusals (yt-dlp words them "HTTP Error 429: Too Many Requests", "HTTP Error
+# 403", "Sign in to confirm you're not a bot", "... no impersonate target is available"),
+# and yt-dlp's own line when the video has no captions in the requested language.
+REFUSAL = re.compile(r"HTTP Error (?:429|403)|Too Many Requests|impersonat|"
+                     r"confirm you.re not a bot", re.I)
+NO_CAPTIONS = re.compile(r"There are no subtitles for the requested languages", re.I)
+PANEL_STEP = ("ask the user to open the video in a browser, show its transcript (under the "
+              "description: \"...more\", then \"Show transcript\"), copy the whole panel and "
+              "paste it into a file, then run: python3 tools/recipes/yt-transcript.py --panel <file>")
+
+
+def classify_failure(said: str) -> str:
+    """yt-dlp's output after no subtitle file arrived -> "refused", "none" or "unknown".
+    A refusal wins over an absence: a refused request never saw the caption list."""
+    if REFUSAL.search(said):
+        return "refused"
+    if NO_CAPTIONS.search(said):
+        return "none"
+    return "unknown"
+
+
+def failure_message(kind: str, lang: str, said: str) -> str:
+    tail = said.strip()[-500:]
+    head = f"error: no subtitles retrieved for lang '{lang}'.\nyt-dlp said: {tail}\n"
+    if kind == "refused":
+        return head + ("YouTube refused the request, so the captions may well exist: this is not "
+                       "the no-captions case. A refusal means stop (the mozak-web-acquisition-ladder "
+                       "page: the host's answers are the gate): honour any Retry-After, never retry "
+                       "from another machine, and browser impersonation (rung T3) is never automatic. "
+                       "No yt-dlp flag helps (client, language and sleep variants were tried); one "
+                       "plain retry of the same command after about ten minutes has worked once and "
+                       "failed once. The reliable step is rung T6, the human: " + PANEL_STEP + ". "
+                       "Whisper is only for videos with no captions at all.")
+    if kind == "none":
+        return head + ("The video has no captions in that language. Transcribe its audio with "
+                       "Whisper: tools/recipes/whisper-transcript.py (its docstring shows the "
+                       "yt-dlp and ffmpeg steps).")
+    return head + ("The cause is unclear. If the video page offers a transcript, the captions "
+                   "exist: " + PANEL_STEP + ". If it offers none, transcribe the audio with "
+                   "Whisper: tools/recipes/whisper-transcript.py.")
 
 
 def fetch_sub(url: str, lang: str) -> Path:
@@ -179,26 +263,154 @@ def fetch_sub(url: str, lang: str) -> Path:
         hits = sorted(td.glob(pat))
         if hits:
             return hits[0]
-    sys.exit(f"error: no subtitles retrieved for lang '{lang}'.\n"
-             f"yt-dlp said: {r.stderr.strip()[-500:] or r.stdout.strip()[-500:]}\n"
-             "No captions may exist — fall back to audio + whisper "
-             "(see the mozak-ingestion-toolchain page).")
+    said = r.stderr + "\n" + r.stdout
+    sys.exit(failure_message(classify_failure(said), lang, said))
+
+
+# ---------------------------------------------------------------- the transcript panel
+#
+# Copying YouTube's transcript panel yields one line per caption: the timestamp, then the
+# spoken form of the same time (an accessibility label), then the text, run together:
+#     1:031 minute, 3 secondsA3B is the active parameter count...
+# with "Chapter N: Title" lines between them. Some copies split stamp, label and text over
+# separate lines instead; both layouts parse. Hour stamps follow the same pattern, though no
+# hour-long paste has been seen yet.
+
+STAMP = r"\d+(?::\d\d){1,2}"
+SPOKEN = (r"\d+ hours?(?:, \d+ minutes?)?(?:, \d+ seconds?)?"
+          r"|\d+ minutes?(?:, \d+ seconds?)?|\d+ seconds?")
+PANEL_LINE = re.compile(rf"^({STAMP})({SPOKEN})?(.*)$")
+SPOKEN_ONLY = re.compile(rf"^(?:{SPOKEN})$")
+CHAPTER = re.compile(r"^Chapter \d+: (.+)$")
+SENTENCE_END = re.compile(r"[.!?\u2026][\"'\u201d\u2019)\]]*$")
+INNER_END = re.compile(r"[.!?\u2026][\"'\u201d\u2019)\]]*(?=\s)")
+UNIT = {"hour": 3600, "minute": 60, "second": 1}
+
+
+def _stamp_seconds(stamp: str) -> int:
+    total = 0
+    for part in stamp.split(":"):
+        total = total * 60 + int(part)
+    return total
+
+
+def _spoken_seconds(spoken: str) -> int:
+    return sum(int(n) * UNIT[u] for n, u in re.findall(r"(\d+) (hour|minute|second)", spoken))
+
+
+def fmt_stamp(t: int) -> str:
+    h, rest = divmod(int(t), 3600)
+    m, s = divmod(rest, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def parse_panel(text: str):
+    """Pasted panel -> ([{"t": seconds, "text": str, "chapter": title or None}], notes).
+    Lines before the first timestamp (panel chrome) are dropped and counted; a spoken label
+    that disagrees with its stamp is counted, since it means the split went wrong."""
+    segs, chapter = [], None
+    notes = {"skipped": 0, "mismatched": 0}
+    for raw in text.splitlines():
+        line = " ".join(raw.split())
+        if not line:
+            continue
+        m = CHAPTER.match(line)
+        if m:
+            chapter = m.group(1).strip()
+            continue
+        m = PANEL_LINE.match(line)
+        if m:
+            t = _stamp_seconds(m.group(1))
+            if m.group(2) and _spoken_seconds(m.group(2)) != t:
+                notes["mismatched"] += 1
+            segs.append({"t": t, "text": m.group(3).strip(), "chapter": chapter})
+            chapter = None
+            continue
+        if not segs:
+            notes["skipped"] += 1
+            continue
+        if not segs[-1]["text"] and SPOKEN_ONLY.match(line):
+            continue                       # the label on its own line, in the split layout
+        segs[-1]["text"] = (segs[-1]["text"] + " " + line).strip()
+    return segs, notes
+
+
+def render_panel(segs, target: int = 45, cap: int = 90) -> str:
+    """Segments -> Markdown: `### [m:ss] Chapter` headings, and paragraphs that open with
+    their `[m:ss]` locator. A paragraph closes at the first sentence end once it spans
+    `target` seconds, inside a caption line if need be (captions break mid-sentence, so a
+    line rarely ends one), and at `cap` seconds regardless, since auto captions often carry
+    no punctuation. A paragraph that starts mid-line takes that line's stamp."""
+    blocks, para, start = [], [], 0
+
+    def close():
+        if para:
+            blocks.append(f"[{fmt_stamp(start)}] " + " ".join(para))
+            para.clear()
+
+    for seg in segs:
+        if seg["chapter"] is not None:
+            close()
+            blocks.append(f"### [{fmt_stamp(seg['t'])}] {seg['chapter']}")
+        text = seg["text"]
+        if not text:
+            continue
+        if not para:
+            start = seg["t"]
+        span = seg["t"] - start
+        if span >= target:
+            m = INNER_END.search(text)
+            if m:
+                para.append(text[:m.end()])
+                close()
+                text, start, span = text[m.end():].strip(), seg["t"], 0
+                if not text:
+                    continue
+        para.append(text)
+        if (span >= target and SENTENCE_END.search(text)) or span >= cap:
+            close()
+    close()
+    return "\n\n".join(blocks)
+
+
+def clean_panel(text: str) -> str:
+    segs, notes = parse_panel(text)
+    if not segs:
+        sys.exit("error: no timestamped lines found. Is this a copy of the video's transcript "
+                 "panel (lines that start like 1:03)?")
+    if notes["skipped"]:
+        print(f"note: dropped {notes['skipped']} line(s) before the first timestamp "
+              "(panel chrome).", file=sys.stderr)
+    if notes["mismatched"]:
+        print(f"warning: {notes['mismatched']} line(s) where the spoken time disagrees with the "
+              "stamp; check those splits by eye.", file=sys.stderr)
+    print("note: captions misspell names and terms; correct them against the video's "
+          "description before capturing.", file=sys.stderr)
+    return render_panel(segs)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("url", nargs="?", help="YouTube URL (omit when using --sub)")
+    ap.add_argument("url", nargs="?", help="YouTube URL (omit when using --sub or --panel)")
     ap.add_argument("--sub", type=Path,
                     help="clean an existing .json3/.srv3/.vtt file instead of fetching")
     ap.add_argument("--vtt", type=Path, help=argparse.SUPPRESS)   # pre-json3 alias
+    ap.add_argument("--panel", metavar="FILE",
+                    help="clean a pasted transcript panel (a file, or - for stdin) instead of "
+                         "fetching; for when YouTube refused the caption request")
     ap.add_argument("--lang", default="en", help="subtitle language (default: en)")
     ap.add_argument("--keep-timestamps", action="store_true",
                     help="prefix lines with [mm:ss] cue starts")
     args = ap.parse_args()
     sub = args.sub or args.vtt
-    if not sub and not args.url:
-        ap.error("give a URL or --sub FILE")
+    if sum(bool(x) for x in (args.url, sub, args.panel)) != 1:
+        ap.error("give exactly one of: a URL, --sub FILE, --panel FILE")
+    if args.panel:
+        text = (sys.stdin.read() if args.panel == "-"
+                else Path(args.panel).read_text(encoding="utf-8"))
+        print(clean_panel(text))
+        return 0
     path = sub if sub else fetch_sub(args.url, args.lang)
     print(clean_sub(path, keep_timestamps=args.keep_timestamps))
     return 0

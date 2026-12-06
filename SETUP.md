@@ -170,7 +170,11 @@ yt-dlp -v 2>&1 | grep -E "JS runtimes|Optional libraries"   # want deno-<version
 # Transcript without downloading the video (run LOCALLY — YouTube blocks cloud IPs).
 # json3 is YouTube's native timed-text JSON: no rolling duplicates to clean up.
 python3 tools/recipes/yt-transcript.py "<url>"   # warns when yt-dlp reports a missing piece
-# No captions? yt-dlp the audio, transcribe with Whisper.
+# Refused (HTTP 429/403)? The captions still exist: paste the video's transcript panel into a
+# file and clean it (why and when: pages/mozak-ingestion-toolchain.md, Video/audio).
+python3 tools/recipes/yt-transcript.py --panel raw/<slug>-panel.txt
+# No captions at all? Whisper, locally; the recipe's docstring has the yt-dlp and ffmpeg lines.
+~/.local/bin/uv run tools/recipes/whisper-transcript.py raw/<slug>-16k.wav
 
 # pandoc: user-level too. Distribution packages lag 1-3 years and predate the pptx/xlsx
 # readers; the release tarball is one self-contained binary (amd64 shown, arm64 exists).
@@ -185,7 +189,7 @@ blocking but a distinctive one is a tracking beacon), an optional `contact` that
 fetch never sends, and the fetch budget. `python3 tools/recipes/policy.py show --explain`
 prints the effective values. The shipped defaults are cautious and anonymous.
 
-Recipes that declare Python packages (`web-render.py`, `web-impersonate.py`) run under
+Recipes that declare Python packages (a `# /// script` block, as in `web-render.py`) run under
 `uv run` — PEP 723 inline metadata, resolved into a throwaway environment on first run, nothing
 installed globally; the venv fallback is in [tools/recipes/README.md](tools/recipes/README.md).
 The core never needs uv, and `graph.py check` passes on a clone with nothing installed.

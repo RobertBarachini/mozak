@@ -1025,6 +1025,161 @@ def warn_all(yt):
     return yt.runtime_warnings(None) + yt.runtime_warnings(([], ["node-18.19.1 (unsupported)"], False))
 
 
+class TranscriptRefusal(unittest.TestCase):
+    """A refused caption request is not a video without captions (2026-12: four 429s
+    from an agent VM were each reported as "No captions may exist")."""
+
+    def setUp(self):
+        self.yt = load(RECIPES / "yt-transcript.py")
+
+    def test_refusals_are_told_apart_from_absence(self):
+        seen = ("WARNING: The extractor specified to use impersonation for this download, but no "
+                "impersonate target is available. If you encounter errors, then see ...\n"
+                "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests\n")
+        c = self.yt.classify_failure
+        self.assertEqual(c(seen), "refused")
+        self.assertEqual(c("ERROR: [youtube] x: HTTP Error 403: Forbidden"), "refused")
+        self.assertEqual(c("ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot"), "refused")
+        self.assertEqual(c("[info] There are no subtitles for the requested languages"), "none")
+        self.assertEqual(c("ERROR: unable to resolve host"), "unknown")
+        # a refusal wins: the refused request never saw the caption list
+        self.assertEqual(c(seen + "[info] There are no subtitles for the requested languages"), "refused")
+
+    def test_refused_message_sends_to_the_panel_not_to_whisper(self):
+        m = self.yt.failure_message("refused", "en", "HTTP Error 429")
+        self.assertIn("--panel", m)
+        self.assertIn("mozak-web-acquisition-ladder", m)
+        self.assertNotIn("No captions may exist", m)
+        self.assertIn("whisper-transcript.py", self.yt.failure_message("none", "en", ""))
+        unknown = self.yt.failure_message("unknown", "en", "")
+        self.assertIn("--panel", unknown)
+        self.assertIn("whisper-transcript.py", unknown)
+
+    def test_stale_build_warns_and_points_to_setup(self):
+        import datetime as dt
+        vd = self.yt.version_date
+        self.assertEqual(vd("[debug] yt-dlp version nightly@2026.11.04.233042 from yt-dlp/yt-dlp-nightly-builds"),
+                         dt.date(2026, 11, 4))
+        self.assertEqual(vd("[debug] yt-dlp version stable@2025.10.22 from yt-dlp/yt-dlp [c8a6d1a]"),
+                         dt.date(2025, 10, 22))
+        self.assertEqual(vd("[debug] yt-dlp version 2023.03.04 [392389b7d]"), dt.date(2023, 3, 4))
+        self.assertIsNone(vd("[debug] JS runtimes: deno-2.9.8"))
+        built, today = dt.date(2026, 11, 4), dt.date(2026, 12, 6)
+        w = self.yt.age_warnings(built, today)
+        self.assertEqual(len(w), 1)
+        self.assertIn("32 days", w[0])
+        self.assertIn("SETUP.md", w[0])
+        self.assertEqual(self.yt.age_warnings(dt.date(2026, 11, 20), today), [])
+        self.assertEqual(self.yt.age_warnings(None, today), [])
+
+
+class TranscriptPanel(unittest.TestCase):
+    """The pasted panel, as copied on 2026-12-06: stamp, spoken time and text run together."""
+
+    PASTE = "\n".join([
+        "Transcript",
+        "Chapter 1: Your card vs the charts",
+        "0:000 secondsSo, you downloaded the model after it dropped. You saw the chart",
+        "0:2525 seconds64K. You know what? Here is the good news",
+        "0:4747 secondsthat cost nothing. One owner took their setup from 33 to 110",
+        "0:5555 secondsat a quarter million tokens of context.",
+        "Chapter 2: Why the numbers differ",
+        "1:031 minute, 3 secondsA3B is not one solid block",
+        "1:00:051 hour, 5 secondsand that is the end",
+    ])
+
+    def setUp(self):
+        self.yt = load(RECIPES / "yt-transcript.py")
+
+    def test_parse(self):
+        segs, notes = self.yt.parse_panel(self.PASTE)
+        self.assertEqual([s["t"] for s in segs], [0, 25, 47, 55, 63, 3605])
+        self.assertEqual(segs[1]["text"], "64K. You know what? Here is the good news",
+                         "text that starts with digits stays text")
+        self.assertEqual(segs[0]["chapter"], "Your card vs the charts")
+        self.assertEqual(segs[4]["chapter"], "Why the numbers differ")
+        self.assertEqual(notes, {"skipped": 1, "mismatched": 0})
+
+    def test_split_layout_parses_the_same(self):
+        split = "Chapter 1: Intro\n0:00\n0 seconds\nHello there.\n1:03\n1 minute, 3 seconds\nNext bit"
+        segs, notes = self.yt.parse_panel(split)
+        self.assertEqual([(s["t"], s["text"]) for s in segs], [(0, "Hello there."), (63, "Next bit")])
+        self.assertEqual(notes["mismatched"], 0)
+
+    def test_a_label_that_disagrees_is_counted(self):
+        _, notes = self.yt.parse_panel("1:031 minute, 4 secondswrong label")
+        self.assertEqual(notes["mismatched"], 1)
+
+    def test_render_breaks_inside_a_line_after_the_target(self):
+        out = self.yt.render_panel(self.yt.parse_panel(self.PASTE)[0])
+        blocks = out.split("\n\n")
+        self.assertEqual(blocks[0], "### [0:00] Your card vs the charts")
+        self.assertTrue(blocks[1].startswith("[0:00] So, you downloaded"))
+        self.assertTrue(blocks[1].endswith("that cost nothing."), blocks[1])
+        self.assertTrue(blocks[2].startswith("[0:47] One owner took"), blocks[2])
+        self.assertEqual(blocks[3], "### [1:03] Why the numbers differ")
+        self.assertIn("### [1:03]", out)
+        self.assertTrue(blocks[-1].startswith("[1:03] A3B"))
+        self.assertIn("and that is the end", blocks[-1])
+
+    def test_unpunctuated_captions_still_break_at_the_cap(self):
+        segs = [{"t": t, "text": "words without an end", "chapter": None} for t in range(0, 200, 10)]
+        blocks = self.yt.render_panel(segs).split("\n\n")
+        self.assertGreater(len(blocks), 1)
+        self.assertTrue(blocks[1].startswith("[1:40] "), blocks[1][:12])
+
+    def test_cli_reads_stdin_and_refuses_a_non_panel(self):
+        r = subprocess.run([sys.executable, str(RECIPES / "yt-transcript.py"), "--panel", "-"],
+                           input=self.PASTE, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("### [0:00] Your card vs the charts", r.stdout)
+        r = subprocess.run([sys.executable, str(RECIPES / "yt-transcript.py"), "--panel", "-"],
+                           input="no stamps here\n", capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(r.returncode, 0)
+        r = subprocess.run([sys.executable, str(RECIPES / "yt-transcript.py"), "https://x", "--panel", "-"],
+                           input="", capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 2, "one input at a time")
+
+
+# ------------------------------------------------------------ whisper-transcript
+
+class Whisper(unittest.TestCase):
+    """The pure half under bare python3; faster-whisper itself is imported only to transcribe."""
+
+    def setUp(self):
+        self.w = load(RECIPES / "whisper-transcript.py")
+
+    def test_format_check_names_the_ffmpeg_fix(self):
+        self.assertIsNone(self.w.wav_problem(1, 16000, 2))
+        msg = self.w.wav_problem(2, 44100, 2)
+        self.assertIn("44100 Hz", msg)
+        self.assertIn("ffmpeg -i", msg)
+
+    def test_reads_a_conforming_wav_and_refuses_others(self):
+        import tempfile
+        import wave
+        with tempfile.TemporaryDirectory() as d:
+            good, bad = Path(d) / "good.wav", Path(d) / "bad.wav"
+            for path, ch, rate in ((good, 1, 16000), (bad, 2, 44100)):
+                with wave.open(str(path), "wb") as w:
+                    w.setnchannels(ch)
+                    w.setsampwidth(2)
+                    w.setframerate(rate)
+                    w.writeframes(b"\x00\x00" * ch * 160)
+            self.assertEqual(len(self.w.read_wav(good)), 320)
+            with self.assertRaises(SystemExit):
+                self.w.read_wav(bad)
+            (Path(d) / "junk.wav").write_bytes(b"not a wav")
+            with self.assertRaises(SystemExit):
+                self.w.read_wav(Path(d) / "junk.wav")
+
+    def test_stamps(self):
+        self.assertEqual(self.w.stamp(0), "0:00")
+        self.assertEqual(self.w.stamp(63.9), "1:03")
+        self.assertEqual(self.w.stamp(3605), "1:00:05")
+        self.assertEqual(self.w.line(4.2, "  You saw\n the chart "), "[0:04] You saw the chart")
+
+
 # ------------------------------------------------------------ qr
 
 class Qr(unittest.TestCase):

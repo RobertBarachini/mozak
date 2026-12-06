@@ -5,7 +5,7 @@ type: note
 domain: [meta]
 tags: [workflow, tooling]
 created: 2026-09-09
-updated: 2026-11-10
+updated: 2026-12-07
 status: growing
 ---
 
@@ -45,7 +45,7 @@ call* below.
 | **T3** | Fingerprint HTTP — TLS/JA3 and HTTP/2 impersonation, no browser | **Amber-red. See the warning below.** Never automatic |
 | **T4** | A real browser render — a **disposable, repo-scoped browser**: fresh profile each session, seeded only from your cookie jar, wiped on exit; never your daily browser | The content only exists after JavaScript runs |
 | **T5** | Reuse a real logged-in session — a `cookies.txt` you export (stdlib, today), or that same jar loaded into the disposable T4 browser (later): the jar is the only session state that persists, and you control it | The content is behind an account you hold |
-| **T6** | Human in the loop: you browse, export a HAR, the agent harvests it | Everything below failed, or a challenge needs a human |
+| **T6** | Human in the loop: you browse and hand over what you saw — a HAR the agent harvests, or the page's text pasted | Everything below failed, or a challenge needs a human; a paste whenever the host refuses the toolchain what it shows you |
 
 **Escalate on a recorded failure, never on a guess**, and record the rung that produced the
 bytes in the capture's `capture-method:`. The policy file's single `advanced_acquisition` toggle
@@ -298,6 +298,14 @@ graph's door is narrow, not that the cache is.**
 
 **A HAR is a credential-bearing file** — it carries `Cookie` and `Authorization` verbatim and
 your browser's exact fingerprint. It lives only in gitignored `raw/` until it is deleted.
+
+**A paste is the lightest T6.** When the host refuses the toolchain something it shows you in
+the browser (a video's transcript panel, after the caption endpoint answered 429), you copy the
+text into a file in `raw/` and the agent captures that, `capture-method: T6 paste`. It is a
+human-produced file like any other in `raw/`: the agent touched no network, so no rung in
+between has to be tried first, and it is the premise above taken literally. The agent asks for
+it and says why; it never automates the copy. Cleaning a transcript paste:
+[[mozak-ingestion-toolchain]], *Video/audio*.
 
 *Rejected alternatives, with reasons.* A **recording proxy** (mitmproxy) sees HTTPS only by
 installing a CA in your system trust store, which is a permanent machine-wide change and

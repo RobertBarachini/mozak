@@ -5,7 +5,7 @@ type: note
 domain: [meta]
 tags: [workflow, tooling]
 created: 2026-07-07
-updated: 2026-11-07
+updated: 2026-12-07
 status: growing
 ---
 
@@ -50,7 +50,7 @@ sessions behave consistently instead of each rediscovering an approach.
 |---|---|
 | `yt-dlp` | Transcripts without the video (`--skip-download --write-subs --write-auto-subs --sub-format json3`; **prefer `json3` — YouTube's native timed-text JSON has none of VTT's rolling duplicates**); audio for Whisper (`-x --audio-format wav`); metadata (`--dump-json`). **Install it with `uv`, never from the distribution** (SETUP §6, Ingestion toolchain): YouTube also needs a JavaScript runtime and the `yt-dlp-ejs` solver, and missing either degrades quietly; the reasoning is in *`yt-dlp` and its JavaScript runtime* below. `yt-transcript.py` checks both from yt-dlp's own `-v` header, and passes `.personal-shared/cookies.txt` through when present and `advanced_acquisition` is set — for age-restricted or members-only content; public captions need no cookies, and a daily-profile export risks the Google account |
 | `ffmpeg` / `ffprobe` | Inspect (`ffprobe -v error -show_format -show_streams`) and convert media — e.g. downmix to 16 kHz mono WAV before Whisper |
-| `whisper` | ASR when no captions exist (feed it ffmpeg-prepared audio) |
+| `whisper` | ASR when **no captions exist**: `uv run tools/recipes/whisper-transcript.py` on a 16 kHz mono WAV from ffmpeg (faster-whisper, `small.en`, int8 on the CPU, silence skipped). Captions the host *refused* are not this case: see *Video/audio* under the drain recipes |
 | `pdftotext` (poppler) | PDF → text (`-layout` preserves columns); scanned PDFs need OCR (`tesseract`) instead |
 | `pandoc` | docx / epub / html → clean Markdown for captures. Use `-t gfm --wrap=none --extract-media=assets/<slug>`: the default hard-wrap turns every later one-word edit into a whole-paragraph diff, and plain `-t markdown` emits fenced-div syntax that renders as literal noise in Obsidian. **Distro packages lag 1–3 years — install the release tarball's binary into `~/.local/bin`** (SETUP §6, Ingestion toolchain; no sudo) |
 | `file`, `iconv` | Identify unknown raw items; fix text encodings (Windows-125x exports and similar) |
@@ -94,6 +94,12 @@ That is why SETUP §6 (Ingestion toolchain) installs it the way it does:
   runtimes it accepts (marking any below its minimum "unsupported") and whether `yt_dlp_ejs`
   imports. A runtime on PATH proves neither: a distribution `yt-dlp` with Deno on PATH still has
   no solver. `yt-transcript.py` reads that header and warns.
+- **Present is not current (observed 2026-12-06).** A stale solver fails rather than going
+  missing, so that check passes: with the 2026.11.04 nightly and `yt-dlp-ejs` 0.8.0, every
+  n-challenge failed under Deno (`a.addOnDisposeCallback is not a function`) while the header
+  listed both runtime and solver, and `uv tool upgrade yt-dlp` (the 2026.12.06 nightly,
+  `yt-dlp-ejs` 0.9.0) cured it. `yt-dlp`'s version is its build date, so `yt-transcript.py`
+  also warns when the build is more than 30 days old.
 
 ## Executable recipes (`tools/recipes/`)
 
@@ -102,15 +108,22 @@ as runnable scripts with contract headers — catalog via
 `grep -rA4 "^# recipe:" tools/recipes/`. **Check there before hand-rolling; on the
 second hand-roll of the same transformation, promote it to a recipe** (rule of
 two) and upstream it so every instance pulls it. Instance-private ones go in
-`tools/recipes/local/`. Seed recipe: `yt-transcript.py` (YouTube URL, or an existing
-subtitle file via `--sub` → clean transcript text — `json3` preferred, and the VTT
-rolling-duplicate cleanup below for everything else).
+`tools/recipes/local/`. Seed recipe: `yt-transcript.py`; what it takes and returns is its
+contract header (`head -6 tools/recipes/yt-transcript.py`), not restated here.
 
 ## raw/ drain recipes
 
 - **Unknown item** → `file <item>` first, then the matching recipe below.
-- **Video/audio** → if it has a source URL, prefer yt-dlp captions; else ffmpeg →
-  WAV → whisper. De-duplicate VTT auto-caption line repeats before capturing.
+- **Video/audio** → with a source URL, captions first: `yt-transcript.py <url>`.
+  **A refusal is not an absence.** When the host answers 429 or 403, asks for a bot check, or
+  `yt-dlp` wants browser impersonation, the captions still exist and the host has said no, so
+  the stop rule of [[mozak-web-acquisition-ladder]] applies (no retry from elsewhere, no T3).
+  No `yt-dlp` flag helps, and one plain retry after about ten minutes has worked once and failed
+  once, so the reliable next step is the ladder's lightest T6: ask the user to copy the video page's transcript panel into
+  a file in `raw/`, and clean it with `yt-transcript.py --panel <file>`. Whisper comes after
+  that, for media with no captions at all or no URL: ffmpeg → 16 kHz mono WAV →
+  `whisper-transcript.py`. The recipe's failure message says which case `yt-dlp`'s output
+  points to. VTT auto-caption repeats are collapsed by the recipe.
 - **PDF** → `pdftotext -layout`; scans → tesseract. Text goes into the `sources/`
   capture; keep the PDF itself in `assets/` only if its fidelity matters.
 - **A live URL** → don't hand-roll it: `python3 tools/recipes/web-fetch.py <url>` (rung
@@ -134,6 +147,13 @@ rolling-duplicate cleanup below for everything else).
   JavaScript-runtime requirement in `yt-dlp`, the pandoc flag set, and the two gaps this
   page's roster had drifted into (a named tool that was not installed, and a silent
   degradation nobody had probed for).
+- Practice in an instance, 2026-08-29: a 429 on one video's captions, reported as "no captions"
+  though seven caption formats existed; client, language and sleep flags did not help, and a
+  plain retry ten minutes later did. Then 2026-12-06: the caption endpoint answered 429 four
+  times from an agent VM (`yt-dlp` and `yt-transcript.py`, before and after an upgrade, the
+  last retry five minutes on) while the video had captions; the owner's paste of the transcript panel produced the capture; the stale-solver
+  failure and its cure; and a Whisper fallback hand-rolled for the second time, which the rule
+  of two turned into `whisper-transcript.py`.
 - [[2026-11-07-yt-dlp-javascript-runtime-research]] — the three pieces `yt-dlp` needs and
   why `uv` is the install path, the runtime choice (Deno; Node 22+; Bun deprecated), the
   offline `-v` check the recipe now uses, distribution package versions, and the user-level

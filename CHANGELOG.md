@@ -14,6 +14,42 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-07
+
+- **YouTube transcripts: a refusal is not an absence.** An instance drew HTTP 429 from
+  YouTube's caption endpoint four times from an agent VM, and `yt-transcript.py` answered each
+  with "No captions may exist — fall back to audio + whisper", though the video had captions.
+  What worked was the owner pasting the video page's transcript panel; a Whisper run, hand-rolled
+  for the second time, was discarded. The same misreport had been diagnosed in an instance on
+  2026-08-29, with a patch staged there and never upstreamed; this change supersedes it and keeps
+  its evidence (no flag helped; one plain retry ten minutes later worked).
+  - **`yt-transcript.py` tells the cases apart** from `yt-dlp`'s own output: a refusal (429,
+    403, a bot check, or `yt-dlp` asking for browser impersonation) sends to the ladder's stop
+    rule and the transcript-panel paste; yt-dlp's "no subtitles for the requested languages"
+    sends to Whisper; anything else names both and how to choose.
+  - **`yt-transcript.py --panel FILE|-`** cleans a pasted panel (timestamp, spoken time and text
+    run together, or split over lines; chapter lines) into `### [m:ss]` chapter headings and
+    paragraphs with `[m:ss]` locators, closing at the first sentence end after about 45 s, inside
+    a caption line if need be, and at 90 s regardless for unpunctuated captions. Tested on the
+    real paste: 202 lines, 15 chapters, no mismatched stamps. Name fixes stay with the agent.
+  - **The runtime check warns on a stale build.** A stale `yt-dlp-ejs` solver failed every
+    challenge while `-v` listed it as present; `yt-dlp`'s version is its build date, so the
+    recipe now warns past 30 days.
+  - **`tools/recipes/whisper-transcript.py`** (rule of two; `uv run`, faster-whisper + numpy):
+    a 16 kHz mono WAV, decoded with the stdlib `wave` module and passed as an array (a PyAV
+    wheel rejected faster-whisper's own decoder call), `small.en`, int8 on the CPU, VAD on,
+    `[m:ss]` lines on stdout. Tested on a 40-second clip: about 3 s, model load included.
+  - **Docs:** [pages/mozak-ingestion-toolchain.md](pages/mozak-ingestion-toolchain.md) holds the
+    order (captions, then the paste when refused, then Whisper) in its *Video/audio* recipe and
+    the stale-solver lesson in its `yt-dlp` section; the ladder's T6 now covers a paste
+    (`capture-method: T6 paste`), the lightest human handoff; SETUP §6 points at both recipes.
+  - **Deferred** (ROADMAP): separating the voice from music and noise before Whisper, which
+    waits for a side-by-side test on a noisy recording.
+  - Sweep for "whisper", "No captions" and "429" across the template and the instance that
+    reported it: every template hit confirmed (AGENTS ingestion step 1's "Whisper when no
+    captions" stands as written); captures and archives stay as recorded; the instance's own
+    note on the 2026-08-29 run describes the old message and is updated when it pulls this.
+
 ## 2026-12-06
 
 - **Knowledge packs: the render that leaves, and the gate it passes.** A self-contained folder
