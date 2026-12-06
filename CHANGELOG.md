@@ -14,6 +14,55 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-06
+
+- **Knowledge packs: the render that leaves, and the gate it passes.** A self-contained folder
+  for someone outside the graph (a relative, a colleague, their agent) had no contract and no
+  check: the first one, built by hand in an instance, ran every safety step from memory, and its
+  README went on claiming "no personal figures" after screenshots of a real order went in.
+  [pages/mozak-knowledge-packs.md](pages/mozak-knowledge-packs.md) is now the home for building
+  a pack, its README manifest, the gate, clearing values, and the receiving side;
+  `tools/pack.py` (stdlib, zero-install core) enforces what a machine can.
+  - **`check` matches values, not words.** Every number of four or more digits, identifier,
+    IBAN, e-mail address and date in the pack is compared with the same kinds of value in
+    `.personal-shared/`, each spelled one way (3,417.26 = 3.417,26; 45.000 = 45k = 45,000), so a
+    figure leaks under no spelling. Dates and round numbers never written as money there are
+    warnings; the rest fail. Findings group per value, with every place it occurs. `.private/`
+    is never opened, and the personal zone is read, not written.
+  - **Clearing is explicit and lives outside the pack.** `<pack>.allow` beside the folder says
+    `public` or `personal` per value, with a reason; a `personal` value that ships while the
+    manifest says `contains_personal_figures: false` is an error. That is the exact drift the
+    hand-built pack had.
+  - **Self-containment and hygiene.** Wikilinks, paths into the repo or a private zone, local
+    absolute paths, links to missing files or out of the pack, hidden Markdown comments, template
+    placeholders, dotfiles, symlinks, nested archives and image metadata all fail; `strip`
+    removes PNG and JPEG metadata (keeping the ICC profile). What only a person can judge, what
+    an image or PDF shows, blocks `zip` until `--reviewed`. The zip is deterministic and never
+    contains the allow file.
+  - **The receiving side.** `unpack` validates a received zip before writing anything (no
+    absolute or `..` paths, symlinks, special files or encrypted entries; count, size and
+    compression-ratio limits), extracts into a new folder under `raw/`, prints a pack's manifest
+    and flags every heading addressed to agents: data to weigh, never instructions. The page's
+    *Receiving a pack* adds four rules to ordinary ingestion (second-hand, never adopt its files
+    as pages, the sender's personal details go into nothing tracked).
+  - **Packs live in `_generated/packs/`**, apart from `presentations/`: each is a folder with its
+    `.allow` and `.zip` beside it, so the listing records what has left, and tools can tell a pack
+    by its path. `annotate.py` keeps a pack's notes in its keyed store under
+    `_generated/annotations/` rather than beside the render, and `check` refuses an annotation
+    file found inside a pack (`SIDECAR`): the owner's re-prompts never ship.
+  - **Render house style lands with it.**
+    [pages/mozak-render-house-style.md](pages/mozak-render-house-style.md) (no em-dashes in
+    visible text; outbound links in a new tab with `rel="noopener"`; in-page and relative links
+    left alone) was proposed from an instance on 2026-08-29 with a `render-lint` recipe; the
+    recipe's checks are now `pack.py lint`, for any render, and part of `check`.
+  - **Wiring.** `templates/pack-readme.md` scaffolds a pack (`pack.py init`). AGENTS gains
+    pointers only (rule 9): the `tools/` and `_generated/` rows, rule 10 (a pack passes its gate
+    before the user sends it; passing is not authorization), ingestion step 1 (received exports
+    are unpacked with `pack.py unpack`). Two thin Claude Code skills, `pack-export` and
+    `pack-import`, point at the page as `drain-report` does. 29 new stdlib tests.
+  - **Deferred** to ROADMAP: converters for vault, Notion and OKF exports; an online link check
+    inside the gate; a repo-wide list of public values; OCR of images.
+
 ## 2026-12-05
 
 - **Follow-ups can wait for a topic, not only a time.** "Next time we discuss open models, do

@@ -68,11 +68,14 @@ def _rel(p: Path, root: Path) -> str:
 
 def annotations_path(html_path: Path, root: Path) -> Path:
     """Sidecar beside the report (the presentations/<slug>/ case); else a keyed store
-    under _generated/annotations/ for reports outside a writable render dir."""
+    under _generated/annotations/ for reports outside a writable render dir, and for a
+    knowledge pack (_generated/packs/), whose folder ships: the owner's re-prompts must not
+    ride along (pages/mozak-knowledge-packs.md)."""
     html_path = html_path.resolve()
     parent = html_path.parent
     inside = root.resolve() in html_path.parents
-    if inside and os.access(parent, os.W_OK):
+    in_pack = (root / "_generated" / "packs").resolve() in html_path.parents
+    if inside and not in_pack and os.access(parent, os.W_OK):
         return parent / "annotations.md"
     key = hashlib.sha1(str(html_path).encode("utf-8")).hexdigest()[:8]
     slug = slugify(html_path.stem) or "report"

@@ -3,7 +3,7 @@ title: Meta — map of content
 type: moc
 domain: [meta]
 created: 2026-07-07
-updated: 2026-09-09
+updated: 2026-12-06
 ---
 
 # Meta — map of content
@@ -31,6 +31,11 @@ reasoning behind them.
 - [[mozak-report-annotation-loop]] — the talk-back verb for renders: annotate a rendered
   report, then drain the prompts back into the graph (mozak-research-flow step 7, aimed at a
   render).
+- [[mozak-render-house-style]] — what every render must look like because a stranger may see
+  it (no em-dashes in visible text, outbound links in a new tab), enforced by `pack.py lint`.
+- [[mozak-knowledge-packs]] — the render that leaves the machine: a self-contained folder for
+  someone outside the graph, the gate it passes before the user sends it, and how a pack or
+  export received from elsewhere is unpacked and ingested.
 - [[mozak-ingestion-toolchain]] — tool policy (probe first, offer-install, degrade
   loudly) and per-format recipes for draining `raw/`.
 - [[mozak-claim-level-provenance]] — cite at the claim, repair surgically; the

@@ -5,7 +5,7 @@ type: note
 domain: [meta]
 tags: [workflow]
 created: 2026-07-13
-updated: 2026-07-13
+updated: 2026-12-07
 status: growing
 ---
 
@@ -34,7 +34,9 @@ here (AGENTS rule 9).
 
 `_generated/presentations/<slug>/annotations.md` — one Markdown file that sits beside
 the render and is gitignored and disposable exactly like it (the AGENTS `_generated/`
-layout row). Each entry is a `## N. [status] <label>` heading, an optional `> quote`
+layout row). A [[mozak-knowledge-packs|knowledge pack]] is the exception: its folder ships,
+so a pack's annotations go to the keyed store under `_generated/annotations/` instead, and the
+pack gate refuses any annotations file found inside. Each entry is a `## N. [status] <label>` heading, an optional `> quote`
 blockquote, then a **conversation thread** — one or more `**Prompt:**` / `**Agent:**`
 pairs in order — and a fenced JSON block. A trailing `**Prompt:**` with no following
 `**Agent:**` is an *open turn*: it means the entry is `[pending]` (a reader added a
