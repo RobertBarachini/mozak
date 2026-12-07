@@ -16,6 +16,55 @@ Newest first.
 
 ## 2026-12-07
 
+- **The README says what mozak is in the words people search for, and `FEATURES.md` lists
+  what it does.** An instance's research into how open-source repos get found found that, as of
+  2026-12, "LLM wiki" is the category's name. A widely shared April 2026 post named it, and
+  thousands of repos use it. Neither this repo nor its README used the phrase. The same
+  research found the README had no feature overview, and its only screenshots sat at line 197.
+  - **First screen.** The tagline names the category as a descriptive term ("An LLM wiki your
+    agent builds and maintains, in plain Markdown you own"), with no claim of lineage or
+    priority. The subline names what the template adds: traceable claims, updates that leave
+    notes alone, and nothing to install. A screenshot of a note beside the agent's answers now
+    sits between the summary table and the hand-off block. It repeats the walkthrough's third
+    image. "What this is" names the category once too.
+  - **Highlights,** a new section of seven one-line bullets, sits after the hand-off and is
+    linked from the nav row. The README tests' order (table, hand-off, openers, explanation)
+    holds.
+  - **New root doc `FEATURES.md`, the capability index.** It has one row per feature, each
+    pointing at the rule, tool or doc that is its one home. It restates none of them, and it
+    lists nothing a directory or a command answers (rule 9). Its header holds its entry rule:
+    a row lands in the commit that adds the capability.
+  - **`tools/tests/test_features.py`** fails on a row without a pointer, and on a link whose
+    path or heading anchor does not resolve. It uses GitHub's slug rule, where an em-dash
+    between spaces leaves `--`. It runs in instances too, because the file ships unchanged and
+    links nothing an instance replaces.
+  - **Ownership.** `FEATURES.md` joins SYNC.md's template-owned row. `graph.py ownership`
+    parses that row, so the guard covers the file with no code change. The AGENTS root-docs
+    row and CONTRIBUTING's definition of done point at it.
+  - **House style on the README.** Its 41 em-dashes are gone (`pack.py lint` is clean), and its
+    prose is in British spelling with the serial comma, the author's style for public text.
+    Quoted prompts keep their wording; the sample agent answer and the walkthrough prompt took
+    punctuation and spelling only.
+  - **Left to the author:** the repo's GitHub description and topics are settings, not files.
+    They get the tagline's wording and an `llm-wiki` topic by hand.
+  - **"What people ask it" shortened.** Five openers stay visible and the other eight are
+    collapsed. Its two long paragraphs became two sentences, since Highlights and the
+    walkthrough carry the rest. The openers test passes unchanged, because it counts the
+    collapsed lines too.
+  - **Deferred** to ROADMAP, each with its gate:
+    - a Claude Code plugin as an optional install route;
+    - a guided tour, `TOUR.md` (next);
+    - the tour showing examples from the user's own graph;
+    - a screenshot-capture recipe;
+    - a README content refresh that uses it.
+  - **Sweep** for `ROADMAP.md`, to find every list of root docs, across the template and the
+    instance that asked for this change:
+    - AGENTS' layout row, SYNC's ownership row, the README's orientation table and
+      CONTRIBUTING are updated.
+    - No code holds a list, because ownership parses SYNC.
+    - Every other hit is history or a single reference, confirmed as it stands.
+    - The instance receives AGENTS and SYNC on its next pull.
+
 - **YouTube transcripts: a refusal is not an absence.** An instance drew HTTP 429 from
   YouTube's caption endpoint four times from an agent VM, and `yt-transcript.py` answered each
   with "No captions may exist — fall back to audio + whisper", though the video had captions.
