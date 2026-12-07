@@ -8,19 +8,21 @@ instances receive it unchanged.
 
 **Entry rule.** A capability gets its row in the same commit that adds it, and that commit's
 [CHANGELOG.md](CHANGELOG.md) entry says so. A row changes or leaves in the commit that changes
-or removes its capability. `tools/tests/test_features.py` fails on a row without a pointer and
-on any link here that does not resolve.
+or removes its capability. `tools/tests/test_features.py` fails on a row without a pointer,
+on any link here that does not resolve, and on a link into SETUP.md that leans on its
+numbering (an instance may renumber it: [SYNC.md, Known birth
+divergences](SYNC.md#known-birth-divergences-expected-permanent)).
 
 ## Start and stay current
 
 | Feature | What you get | Where it lives |
 |---|---|---|
-| **Setup by your agent** | Paste one block into an agent that can run commands; it clones, runs the checks, asks you what only you can answer, and stops when the repo is ready. | [SETUP.md §1](SETUP.md#1-born-by-clone-keeps-the-template-attached-as-upstream), [`tools/bootstrap.py`](tools/bootstrap.py) |
+| **Setup by your agent** | Paste one block into an agent that can run commands; it clones, runs the checks, asks you what only you can answer, and stops when the repo is ready. | [SETUP §1 (Born by clone)](SETUP.md), [`tools/bootstrap.py`](tools/bootstrap.py) |
 | **Birth checklist** | Every setup step shown as passed or missing, with the exact next command; it exits 0 only when the instance is ready, and asks or fills in nothing itself. | [`tools/bootstrap.py`](tools/bootstrap.py) |
 | **Template updates** | System improvements arrive with an ordinary `git merge`; an ownership table decides, path by path, which side wins a conflict. | [SYNC.md, Ownership](SYNC.md#ownership), [Instance pulls the template](SYNC.md#instance-pulls-the-template-periodic) |
 | **Upstreaming** | An improvement made in your own repo goes back to the template with personal facts stripped, so every repo can have it. | [SYNC.md, Instance upstreams an improvement](SYNC.md#instance-upstreams-an-improvement) |
 | **Renames that follow you** | When the template renames a page it ships, `graph.py migrate` repoints your own links after the pull. | [AGENTS rule 6](AGENTS.md#authoring-rules-must), [`tools/migrations/`](tools/migrations/) |
-| **Ownership guard** | `graph.py ownership` flags a local edit to a file the template owns; an optional pre-commit hook blocks the commit. | [SETUP.md §2](SETUP.md#2-smoke-test), [`tools/hooks/pre-commit`](tools/hooks/pre-commit) |
+| **Ownership guard** | `graph.py ownership` flags a local edit to a file the template owns; an optional pre-commit hook blocks the commit. | [SETUP §2 (Smoke test)](SETUP.md), [`tools/hooks/pre-commit`](tools/hooks/pre-commit) |
 
 ## Notes and links
 
@@ -48,9 +50,9 @@ on any link here that does not resolve.
 | **Your judgement, not a copy** | A note holds your claim, decision, or finding plus a pointer, never a transcription of what the web already holds. | [store the delta](pages/mozak-store-the-delta.md), [AGENTS rule 5](AGENTS.md#authoring-rules-must) |
 | **Consent before fetching** | The first session asks how far the agent may go on the web, and web acquisition waits until you have answered. | [AGENTS rule 7](AGENTS.md#authoring-rules-must), [`tools/recipes/policy.py`](tools/recipes/policy.py) |
 | **The acquisition ladder** | Fetching starts with the cheapest method that works and escalates only as far as your recorded answers allow. | [web-acquisition ladder](pages/mozak-web-acquisition-ladder.md) |
-| **An ingestion toolchain** | Tested recipes for web pages, video transcripts, and documents, each installed only when a task first needs it. | [ingestion toolchain](pages/mozak-ingestion-toolchain.md), [SETUP.md §6](SETUP.md#6-ingestion-toolchain-install-when-a-task-first-needs-it) |
+| **An ingestion toolchain** | Tested recipes for web pages, video transcripts, and documents, each installed only when a task first needs it. | [ingestion toolchain](pages/mozak-ingestion-toolchain.md), [SETUP §6 (Ingestion toolchain)](SETUP.md) |
 | **Recipes** | Repeatable transformations with a contract header, promoted on the second time something is done by hand; the catalogue is one grep. | [`tools/recipes/README.md`](tools/recipes/README.md) |
-| **Follow-ups** | Loose ends that come back at a set time or when their topic comes up, surfaced by the check at a session's start and close. | [AGENTS rule 7](AGENTS.md#authoring-rules-must), [SETUP.md §2](SETUP.md#2-smoke-test) |
+| **Follow-ups** | Loose ends that come back at a set time or when their topic comes up, surfaced by the check at a session's start and close. | [AGENTS rule 7](AGENTS.md#authoring-rules-must), [SETUP §2 (Smoke test)](SETUP.md) |
 
 ## Renders and sharing
 
@@ -78,5 +80,5 @@ on any link here that does not resolve.
 | **Any agent** | One constitution, read natively by most agents; `CLAUDE.md` only points Claude Code at it. | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) |
 | **Nothing to install** | The core tools, hooks, tests, and CI run on a bare `python3`; optional add-ons declare what they need. | [AGENTS.md, Layout (`tools/` row)](AGENTS.md#layout), [`tools/recipes/README.md`](tools/recipes/README.md) |
 | **Claude Code skills** | Ready-made skills for the multi-step workflows; the folder is the list. | [`.claude/skills/`](.claude/skills/) |
-| **MCP, optional** | Viewer and annotation servers for harnesses that want them; agents work on the files directly without them. | [SETUP.md §5](SETUP.md#5-mcp-servers-optional--agents-work-on-files-directly-and-dont-need-these) |
+| **MCP, optional** | Viewer and annotation servers for harnesses that want them; agents work on the files directly without them. | [SETUP §5 (MCP servers)](SETUP.md) |
 | **Checked on every push** | CI runs the link check, the tests, and the template's ownership check. | [`.github/workflows/`](.github/workflows/) |

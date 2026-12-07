@@ -2,10 +2,13 @@
 """FEATURES.md describes and points (AGENTS rule 9): every row names the rule, tool, or
 document that is the feature's one home. These tests keep that from rotting: every table row
 carries at least one link, and every relative link resolves, anchor included. The file is
-template-owned and ships unchanged, so the tests run in an instance too; it links nothing an
-instance replaces (README.md is instance-owned).
+template-owned and ships unchanged, so the tests run in an instance too. It never links
+README.md, which an instance replaces. It links SETUP.md, which an instance may renumber or
+trim (SYNC.md, Known birth divergences), so a SETUP link names its section and carries no
+anchor; whether the name matches the numbered heading is checked in the template only.
 """
 
+import importlib.util
 import re
 import unittest
 from pathlib import Path
@@ -13,6 +16,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 FEATURES = ROOT / "FEATURES.md"
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+SETUP_LINK = re.compile(r"\[([^\]]+)\]\((SETUP\.md[^)\s]*)\)")
+SETUP_TEXT = re.compile(r"SETUP §(\d+) \((.+)\)")
+
+
+def _load_bootstrap():
+    spec = importlib.util.spec_from_file_location("bs", ROOT / "tools" / "bootstrap.py")
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+
+bs = _load_bootstrap()
+IS_TEMPLATE = bs.template_checkout(bs.remotes(ROOT))
 
 
 def _slug(heading: str) -> str:
@@ -53,6 +68,24 @@ class Features(unittest.TestCase):
             self.assertTrue(dest.exists(), f"{target}: no such path")
             if anchor:
                 self.assertIn(anchor, _anchors(dest), f"{target}: no such heading")
+
+    def test_setup_links_name_their_section(self):
+        links = SETUP_LINK.findall(self.text)
+        self.assertTrue(links, "no SETUP.md link left to check")
+        for text, target in links:
+            self.assertEqual(target, "SETUP.md", f"{target}: an instance may renumber SETUP, "
+                             "so link the file and name the section (SYNC, Known birth divergences)")
+            self.assertRegex(text, SETUP_TEXT, f"[{text}]: write it as SETUP §N (Section name)")
+
+    @unittest.skipUnless(IS_TEMPLATE, "an instance may renumber SETUP (SYNC, Known birth divergences)")
+    def test_setup_section_names_match_the_template(self):
+        headings = re.findall(r"^## (\d+)\. (.+)$", (ROOT / "SETUP.md").read_text(encoding="utf-8"), re.M)
+        for text, _ in SETUP_LINK.findall(self.text):
+            if not SETUP_TEXT.match(text):
+                continue  # malformed; test_setup_links_name_their_section reports it
+            number, name = SETUP_TEXT.match(text).groups()
+            self.assertTrue(any(n == number and h.startswith(name) for n, h in headings),
+                            f"[{text}]: SETUP has no section {number} headed '{name}'")
 
     def test_slug_matches_github(self):
         self.assertEqual(_slug("## Ingestion workflow (two-pass — never skip the raw layer)"),

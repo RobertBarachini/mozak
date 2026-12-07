@@ -16,6 +16,20 @@ Newest first.
 
 ## 2026-12-07
 
+- **`FEATURES.md` names SETUP's sections instead of linking their numbers.** The first sync of
+  the entry below into an instance failed `test_features.py`, because FEATURES linked SETUP.md
+  by numbered heading anchor and that instance's SETUP keeps no bootstrap sections and no
+  numbers. SYNC.md's Known birth divergences already rules on this: a pointer into SETUP names
+  the section as well as numbering it. The entry below was wrong to say the file links nothing
+  an instance replaces.
+  - **The five links** now read `SETUP §N (Section name)`, the heading's own words, and link
+    the file with no anchor, so they land in any instance's SETUP.
+  - **The test** fails on a SETUP link with an anchor or without a named section, in an
+    instance too. In the template only, it also checks that each name matches its numbered
+    heading. Each check was seen failing on a deliberately broken copy. Its docstring no
+    longer claims the file links nothing an instance replaces.
+  - **FEATURES' header** states the extra check and points at SYNC for the reason.
+
 - **The README says what mozak is in the words people search for, and `FEATURES.md` lists
   what it does.** An instance's research into how open-source repos get found found that, as of
   2026-12, "LLM wiki" is the category's name. A widely shared April 2026 post named it, and
