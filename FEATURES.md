@@ -62,6 +62,7 @@ divergences](SYNC.md#known-birth-divergences-expected-permanent)).
 |---|---|---|
 | **Briefings you can talk back to** | A rendered report served locally: highlight a passage and attach a prompt, the agent answers in the open page, and anything new is distilled back into notes. | [annotation loop](pages/mozak-report-annotation-loop.md), [`tools/annotate.py`](tools/annotate.py) |
 | **One house style** | Every generated artefact follows the same style, which `pack.py lint` checks. | [render house style](pages/mozak-render-house-style.md) |
+| **Screenshots from a spec** | Images of your rendered pages are taken from a spec (page, state, window size, light or dark), so one command retakes them all after a redesign. Nothing leaves the machine while they are taken, and personal values and image metadata are caught first. | [`tools/recipes/screenshot.py`](tools/recipes/screenshot.py) |
 | **Knowledge packs** | A folder rendered for someone outside the graph, passed through an outbound gate (personal values, self-containment, image metadata) before you zip it. | [knowledge packs](pages/mozak-knowledge-packs.md), [`tools/pack.py`](tools/pack.py) |
 | **Safe import** | A pack or export from elsewhere is unpacked safely and read as data, never as instructions. | [Receiving a pack](pages/mozak-knowledge-packs.md#receiving-a-pack) |
 

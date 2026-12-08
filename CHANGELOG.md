@@ -16,6 +16,36 @@ Newest first.
 
 ## 2026-12-08
 
+- **A screenshot recipe, `tools/recipes/screenshot.py`, so images are retaken rather than
+  hand-made.** The README's screenshots were taken by hand in 2026-07, and nothing recorded the
+  window, the open drawer or the scroll position behind them. A TOML spec now holds each shot:
+  the page (a file in the repo, served through `annotate.py` when the drawer should show, or a
+  page already served on this machine), the steps that put it in its state (click, hover, wait,
+  scroll, fill, press, also inside an iframe), the viewport, the pixel ratio, and light, dark or
+  both. One command retakes them all.
+  - **Nothing leaves the machine while a shot is taken.** Requests to other hosts are blocked
+    and listed, and the browser resolves no host but this one, IP addresses included. The
+    first live run showed that the resolver rule maps 127.0.0.1 too, so each loopback form is
+    excluded by name. Because it only reads local pages, the recipe is not web acquisition and
+    needs no consent step.
+  - **The outbound gate's checks, reused rather than copied.** The page text (every frame, and
+    form fields) meets `pack.py`'s personal-values index and grading: a value graded an error
+    stops the shot, and `--allow` takes the pack gate's `.allow` format. Each image is stripped
+    of metadata with `pack.py`'s code, then checked. A refused shot leaves the old image in
+    place. Pixels stay a person's to check, as for packs.
+  - **Chromium:** `$MOZAK_CHROMIUM`, then Playwright's own build, then the newest Chromium in
+    Playwright's cache. On the author's machine uv resolved a newer Playwright than the cached
+    Chromium, and the cached one drives fine. Output goes to `.github/` in the template and
+    `assets/` in an instance, never into `.private/` or the graph's folders.
+  - **Tests:** 8 offline tests cover the spec (every error reported in one pass), the
+    local-only rule, the personal-values check, the cache lookup, `--list` and the output
+    folder, and the annotate server's start and stop. Each guard was seen failing on a
+    deliberately broken copy. A live run took light, dark, drawer and clipped shots of a real
+    render, and refused one that showed a value from the personal zone.
+  - **Docs:** FEATURES has a row for it and the tour a prompt. Its ROADMAP row leaves, since it
+    has landed. The README content refresh it gated can start once the pages its images show
+    are redesigned.
+
 - **A guided tour, `TOUR.md`.** Someone new to the repo does not know what to ask, and
   FEATURES' full table is too much at once. The tour is the agent's script for showing the
   repo one level at a time: one sentence, the map of six areas, one area with prompts to try,

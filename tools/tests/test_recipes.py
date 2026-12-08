@@ -1396,6 +1396,204 @@ class Qr(unittest.TestCase):
             self.assertFalse(target.exists())
 
 
+# ------------------------------------------------------------ screenshot
+
+class Screenshot(unittest.TestCase):
+    """screenshot's spec, its checks and its browser lookup under bare python3: playwright is
+    imported only when a shot is taken."""
+
+    def setUp(self):
+        import tempfile
+        self.s = load(RECIPES / "screenshot.py")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.page = "_generated/presentations/x/index.html"
+        (self.root / self.page).parent.mkdir(parents=True)
+        (self.root / self.page).write_text("<!doctype html><p>hello</p>")
+        (self.root / ".private").mkdir()
+        (self.root / ".private" / "p.html").write_text("<p>withheld</p>")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def spec(self, body):
+        return self.s.load_spec(body, self.root)
+
+    def run_main(self, *argv):
+        import contextlib
+        import io
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = self.s.main([*argv, "--root", str(self.root)])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_defaults_merge_and_a_scheme_list_writes_one_file_each(self):
+        shots, errors = self.spec(f'''
+[defaults]
+viewport = [960, 480]
+scheme = ["light", "dark"]
+
+[[shot]]
+name = "a"
+page = "{self.page}"
+steps = [{{ click = "#b" }}, {{ fill = "#q", text = "hi", frame = "#f" }}, {{ press = "Escape" }}]
+
+[[shot]]
+name = "b"
+url = "http://127.0.0.1:8765/"
+scheme = "dark"
+scale = 1
+clip = "#drawer"
+''')
+        self.assertEqual(errors, [])
+        self.assertEqual([(s["file"], s["scheme"]) for s in shots],
+                         [("a-light.png", "light"), ("a-dark.png", "dark"), ("b.png", "dark")])
+        self.assertEqual(shots[0]["viewport"], [960, 480])
+        self.assertEqual((shots[0]["scale"], shots[2]["scale"]), (2, 1), "2x unless a shot says")
+        self.assertEqual(shots[0]["locale"], "en-GB")
+
+    def test_every_error_is_reported_in_one_pass(self):
+        shots, errors = self.spec(f'''
+[defaults]
+name = "nope"
+
+[[shot]]
+name = "Bad Name"
+page = "{self.page}"
+url = "http://127.0.0.1:1/"
+
+[[shot]]
+name = "off-machine"
+url = "https://example.com/"
+
+[[shot]]
+name = "withheld"
+page = ".private/p.html"
+
+[[shot]]
+name = "outside"
+page = "../elsewhere.html"
+
+[[shot]]
+name = "missing"
+page = "_generated/none.html"
+
+[[shot]]
+name = "steps"
+page = "{self.page}"
+steps = [{{ click = "#a", hover = "#b" }}, {{ fill = "#q" }}, {{ press = "Enter", frame = "#f" }}, {{ tap = "#x" }}]
+
+[[shot]]
+name = "shape"
+page = "{self.page}"
+viewport = [1280]
+scale = true
+scheme = "sepia"
+clip = "#x"
+full_page = true
+serve = "nginx"
+typo = 1
+
+[[shot]]
+name = "served-url"
+url = "http://localhost:9/"
+serve = "annotate"
+''')
+        self.assertEqual(shots, [])
+        text = "\n".join(errors)
+        for needle in ("[defaults]: not a default: name", "shot 1 (Bad Name): `name` is kebab-case",
+                       "(Bad Name): give `page`", "(off-machine): `url` is an http(s) page on this machine",
+                       "(withheld): `page` is under .private/", "(outside): `page` leaves the repo",
+                       "(missing): `page` is not a file", "step 1: a step takes exactly one",
+                       "step 2: `text` goes with `fill`", "step 3: `frame`",
+                       "step 4: unknown step key(s): tap", "(shape): `viewport`", "(shape): `scale`",
+                       "(shape): `scheme`", "(shape): `clip` or `full_page`", "(shape): `serve` is one of",
+                       "(shape): unknown key(s): typo", "(served-url): `serve` serves a `page`"):
+            self.assertIn(needle, text)
+        self.assertIn("not valid TOML", self.spec("[[shot]\n")[1][0])
+        self.assertIn("no [[shot]] tables", " ".join(self.spec("")[1]))
+
+    def test_two_shots_cannot_write_one_file(self):
+        _shots, errors = self.spec(f'''
+[[shot]]
+name = "a"
+page = "{self.page}"
+scheme = ["light", "dark"]
+
+[[shot]]
+name = "a-dark"
+page = "{self.page}"
+''')
+        self.assertTrue(any("a-dark.png is also written by shot 1" in e for e in errors), errors)
+
+    def test_only_this_machine_is_reachable(self):
+        for url in ("file:///tmp/x.html", "data:text/html,hi", "http://127.0.0.1:8765/",
+                    "http://localhost:4321/a", "http://[::1]:9/", "ws://127.0.0.1:1/live", "about:blank"):
+            self.assertTrue(self.s.is_local(url), url)
+        for url in ("https://example.com/", "http://192.168.1.10/", "http://10.0.0.1:8181/",
+                    "http://127.0.0.1.example.com/", "ftp://localhost/x", "chrome://settings"):
+            self.assertFalse(self.s.is_local(url), url)
+        rule = next(a for a in self.s.ARGS if a.startswith("--host-resolver-rules="))
+        for part in ("MAP * ~NOTFOUND", "EXCLUDE localhost", "EXCLUDE 127.0.0.1", "EXCLUDE ::1"):
+            self.assertIn(part, rule, "the browser resolves nothing but this machine")
+
+    def test_page_text_meets_the_pack_gates_personal_values_check(self):
+        zone = self.root / ".personal-shared"
+        zone.mkdir()
+        (zone / "money.md").write_text("Paid 3,417.26 EUR on 2025-11-23.\n")
+        pidx, nfiles = self.s._pack.personal_index(self.root)
+        self.assertEqual(nfiles, 1)
+        hits = self.s.personal_hits("Total 3.417,26 € on 23. 11. 2025, and 3417.26 again", pidx, {})
+        self.assertEqual({(h[1], h[2]): h[0] for h in hits},
+                         {("number", "3417.26"): "error", ("date", "2025-11-23"): "warn"})
+        self.assertEqual(len(hits), 2, "each value once")
+        self.assertEqual(hits[0][4], ["money.md"], "names the zone file it came from")
+        self.assertEqual(self.s.personal_hits("Total 3,417.26", pidx, {"3417.26": "public"}), [],
+                         "an --allow entry clears it")
+
+    def test_the_newest_cached_chromium_comes_first(self):
+        cache = self.root / "ms-playwright"
+        for rel in ("chromium-1093/chrome-linux/chrome", "chromium-1222/chrome-linux64/chrome",
+                    "chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell",
+                    "chromium-1300/chrome-linux64/README"):
+            (cache / rel).parent.mkdir(parents=True, exist_ok=True)
+            (cache / rel).write_text("")
+        found = self.s.cached_chromiums(cache)
+        self.assertEqual([p.parent.parent.name for p in found], ["chromium-1222", "chromium-1093"])
+        self.assertEqual(self.s.cached_chromiums(self.root / "absent"), [])
+        self.assertEqual(self.s.cache_dir({"PLAYWRIGHT_BROWSERS_PATH": "/x"}, Path("/h")), Path("/x"))
+        self.assertEqual(self.s.cache_dir({}, Path("/h")), Path("/h/.cache/ms-playwright"))
+
+    def test_list_needs_no_browser_and_out_stays_out_of_the_graph(self):
+        spec = self.root / "shots.toml"
+        spec.write_text(f'[[shot]]\nname = "a"\npage = "{self.page}"\nscheme = ["light", "dark"]\n')
+        rc, out, err = self.run_main(str(spec), "--list", "--out", str(self.root / "shots"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn(str(self.root / "shots" / "a-light.png"), out)
+        self.assertIn(str(self.root / "shots" / "a-dark.png"), out)
+        for bad in ("pages", ".private", "journals/x"):
+            rc, _out, err = self.run_main(str(spec), "--list", "--out", str(self.root / bad))
+            self.assertEqual(rc, 2, bad)
+            self.assertIn("not into .private/ or the graph's folders", err)
+        rc, _out, err = self.run_main(str(spec), "--list", "--only", "b")
+        self.assertEqual(rc, 2)
+        self.assertIn("no shot named b", err)
+        self.assertEqual(self.s.default_out(self.root, True), self.root / ".github")
+        self.assertEqual(self.s.default_out(self.root, False), self.root / "assets")
+
+    def test_annotate_server_starts_and_stops(self):
+        """Reads the URL from annotate.py's own output, so a change to that line fails here."""
+        import urllib.error
+        import urllib.request
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with self.s.annotate_server(self.root, self.root / self.page) as url:
+            self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/$")
+            with direct.open(url, timeout=10) as r:
+                self.assertEqual(r.status, 200)
+        with self.assertRaises(urllib.error.URLError):
+            direct.open(url, timeout=2)
+
+
 # ------------------------------------------------------------ graph.py ownership parser
 
 class OwnershipParser(unittest.TestCase):

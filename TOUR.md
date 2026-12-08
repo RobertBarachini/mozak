@@ -119,6 +119,8 @@ folders you can give to someone else.
 
 - *"Turn what we have on this into a briefing I can comment on."*
   - Shows: **Briefings you can talk back to**, **One house style**
+- *"Take screenshots of this briefing with the annotation drawer open, light and dark."*
+  - Shows: **Screenshots from a spec**
 - *"Package my notes on this for a friend, as a folder I can send."*
   - Shows: **Knowledge packs**
 - *"Someone sent me this zip of their notes. What's in it?"*
