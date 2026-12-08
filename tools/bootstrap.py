@@ -315,8 +315,8 @@ def render(res: dict) -> str:
             lines.extend("        " + l for l in s["output"].splitlines())
     lines.append("  later, optional: " + " · ".join(res["optional"]))
     if res["ready"]:
-        lines.append(f'ready: yes — tell the user: "Ready. Open {res["root"]} in your agent and ask it to '
-                     'research something."')
+        lines.append(f'ready: yes — tell the user: "Ready. Open {res["root"]} in your agent and ask it for '
+                     'the tour, or to research something."')
     else:
         label = next(s["label"] for s in res["steps"] if s["id"] == res["next"])
         lines.append(f"ready: no — next: {label}")

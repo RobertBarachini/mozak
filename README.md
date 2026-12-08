@@ -70,14 +70,14 @@ answer for me.
    told you, write the first journals/ entry, run `python3 tools/graph.py check`,
    draft a commit message, and stop. I commit.
 
-Finish by telling me: "Ready. Open <folder> in your agent and ask it to research
-something."
+Finish by telling me: "Ready. Open <folder> in your agent and ask it for the tour,
+or to research something."
 ```
 
 What happens next: it clones into a folder you name, installs nothing, runs the checks, asks
 you a few questions it will never answer for you, and says **Ready**. About two minutes. Then
-talk to it: [what people ask it](#-what-people-ask-it) lists the openers one instance started
-with.
+ask it for the tour, which shows one area at a time with something to try in each, or start
+from [what people ask it](#-what-people-ask-it), the openers one instance started with.
 
 No agent that can run commands yet? Do the first step yourself,
 `git clone https://github.com/RobertBarachini/mozak.git mybrain`, then open the folder in one
@@ -155,6 +155,7 @@ yours; `python3 tools/bootstrap.py` walks the same steps as a checklist.
 | 🧑 Humans | [pages/start-here.md](pages/start-here.md), the root map of content |
 | 🤖 Agents | [AGENTS.md](AGENTS.md), the constitution (Claude Code loads it via [CLAUDE.md](CLAUDE.md)) |
 | ✨ Everything it does | [FEATURES.md](FEATURES.md), each feature linked to the rule or tool that defines it |
+| 🗺️ A guided tour | ask your agent for the tour: [TOUR.md](TOUR.md) is its script, one area at a time |
 | 🔧 Ops | [SETUP.md](SETUP.md) · [SYNC.md](SYNC.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) |
 | 🤔 Why it's shaped this way | the meta pages: design rationale, lineage, research flow |
 

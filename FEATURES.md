@@ -7,9 +7,10 @@ catalogue, the meta pages, the shipped skills). **Template-owned** ([SYNC.md](SY
 instances receive it unchanged.
 
 **Entry rule.** A capability gets its row in the same commit that adds it, and that commit's
-[CHANGELOG.md](CHANGELOG.md) entry says so. A row changes or leaves in the commit that changes
-or removes its capability. `tools/tests/test_features.py` fails on a row without a pointer,
-on any link here that does not resolve, and on a link into SETUP.md that leans on its
+[CHANGELOG.md](CHANGELOG.md) entry says so. The same commit gives it a place in
+[TOUR.md](TOUR.md), whose header holds that rule. A row changes or leaves in the commit that
+changes or removes its capability. `tools/tests/test_features.py` fails on a row without a
+pointer, on any link here that does not resolve, and on a link into SETUP.md that leans on its
 numbering (an instance may renumber it: [SYNC.md, Known birth
 divergences](SYNC.md#known-birth-divergences-expected-permanent)).
 
@@ -22,6 +23,7 @@ divergences](SYNC.md#known-birth-divergences-expected-permanent)).
 | **Template updates** | System improvements arrive with an ordinary `git merge`; an ownership table decides, path by path, which side wins a conflict. | [SYNC.md, Ownership](SYNC.md#ownership), [Instance pulls the template](SYNC.md#instance-pulls-the-template-periodic) |
 | **Upstreaming** | An improvement made in your own repo goes back to the template with personal facts stripped, so every repo can have it. | [SYNC.md, Instance upstreams an improvement](SYNC.md#instance-upstreams-an-improvement) |
 | **Renames that follow you** | When the template renames a page it ships, `graph.py migrate` repoints your own links after the pull. | [AGENTS rule 6](AGENTS.md#authoring-rules-must), [`tools/migrations/`](tools/migrations/) |
+| **A guided tour** | Ask your agent for the tour: it explains the repo one area at a time, suggests something to try in each, remembers how far you got, and after a template update tells you what changed. | [TOUR.md](TOUR.md) |
 | **Ownership guard** | `graph.py ownership` flags a local edit to a file the template owns; an optional pre-commit hook blocks the commit. | [SETUP §2 (Smoke test)](SETUP.md), [`tools/hooks/pre-commit`](tools/hooks/pre-commit) |
 
 ## Notes and links

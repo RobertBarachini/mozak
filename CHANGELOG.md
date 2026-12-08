@@ -14,6 +14,40 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-08
+
+- **A guided tour, `TOUR.md`.** Someone new to the repo does not know what to ask, and
+  FEATURES' full table is too much at once. The tour is the agent's script for showing the
+  repo one level at a time: one sentence, the map of six areas, one area with prompts to try,
+  and the rule behind a feature on request.
+  - **The areas are FEATURES' sections.** Each has a one-sentence summary, two to four
+    prompts, and something to look at among the template's own pages and tools. Each
+    prompt's *Shows* line names the FEATURES rows it demonstrates, so one realistic prompt
+    shows several features. The author chose this over a prompt column on every FEATURES
+    row, which would have put 37 prompts in front of a newcomer.
+  - **Prompts are real requests,** run under every rule. When the user only wants to see what
+    would happen, the agent describes it instead. In a checkout with no `template` remote (the
+    template itself, or a clone not yet set up, the same test bootstrap uses) it always
+    describes and never runs, so the tour never writes notes into the template.
+  - **Progress** lives in `.personal-shared/tour.md`, so a later tour resumes where the last
+    stopped. **What's new** reads the CHANGELOG entries after the last date shown and tells
+    the user only what changes for them. SYNC's pull ritual now ends by offering it.
+  - **The rule that keeps it whole** sits in TOUR's header: every FEATURES row appears in some
+    *Shows* line. `tools/tests/test_tour.py` checks that, and also that the areas match
+    FEATURES' sections in order, that each area has a prompt and something to see, and that
+    every link resolves, with SETUP named rather than numbered. It was seen failing on a
+    dropped name and on a misspelt one. FEATURES' entry rule points at it.
+  - **Entry points:** bootstrap's "Ready" message and the README hand-off block now say "ask it
+    for the tour, or to research something". The README's orientation table has a row for it,
+    and FEATURES has the tour's own row.
+  - **Ownership and layout:** SYNC's template-owned row and the AGENTS root-docs row name
+    `TOUR.md`. The ownership guard reads it from SYNC with no code change.
+  - **Still deferred in ROADMAP:** examples from the user's own graph, until this version has
+    been tried in a real first session (the author's call). The tour's own ROADMAP row leaves,
+    since it has landed.
+  - **Sweep** for lists of root docs: the same places as for FEATURES. AGENTS, SYNC and the
+    README are updated, and CONTRIBUTING points through FEATURES' header, so it needs no change.
+
 ## 2026-12-07
 
 - **Retrieval: a transcript is checked against its video, and Europe PMC joins
