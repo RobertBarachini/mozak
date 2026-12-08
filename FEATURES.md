@@ -50,7 +50,7 @@ divergences](SYNC.md#known-birth-divergences-expected-permanent)).
 | **Your judgement, not a copy** | A note holds your claim, decision, or finding plus a pointer, never a transcription of what the web already holds. | [store the delta](pages/mozak-store-the-delta.md), [AGENTS rule 5](AGENTS.md#authoring-rules-must) |
 | **Consent before fetching** | The first session asks how far the agent may go on the web, and web acquisition waits until you have answered. | [AGENTS rule 7](AGENTS.md#authoring-rules-must), [`tools/recipes/policy.py`](tools/recipes/policy.py) |
 | **The acquisition ladder** | Fetching starts with the cheapest method that works and escalates only as far as your recorded answers allow. | [web-acquisition ladder](pages/mozak-web-acquisition-ladder.md) |
-| **An ingestion toolchain** | Tested recipes for web pages, video transcripts, and documents, each installed only when a task first needs it. | [ingestion toolchain](pages/mozak-ingestion-toolchain.md), [SETUP §6 (Ingestion toolchain)](SETUP.md) |
+| **An ingestion toolchain** | Tested recipes for web pages, papers, video transcripts, and documents, each installed only when a task first needs it. | [ingestion toolchain](pages/mozak-ingestion-toolchain.md), [SETUP §6 (Ingestion toolchain)](SETUP.md) |
 | **Recipes** | Repeatable transformations with a contract header, promoted on the second time something is done by hand; the catalogue is one grep. | [`tools/recipes/README.md`](tools/recipes/README.md) |
 | **Follow-ups** | Loose ends that come back at a set time or when their topic comes up, surfaced by the check at a session's start and close. | [AGENTS rule 7](AGENTS.md#authoring-rules-must), [SETUP §2 (Smoke test)](SETUP.md) |
 

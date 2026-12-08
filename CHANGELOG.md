@@ -16,6 +16,31 @@ Newest first.
 
 ## 2026-12-07
 
+- **Retrieval: a transcript is checked against its video, and Europe PMC joins
+  `scholar-lookup`.** This is the rest of an instance's 2026-08-29 proposal, written during a
+  research run that pulled 13 transcripts and many papers. Its fix for the 429 misreport
+  landed earlier today (the caption-refusal entry below).
+  - **`yt-transcript.py`** reads the video's title in the same yt-dlp call (`--print-to-file`)
+    and warns, never exits, when the transcript shares fewer than two of the title's content
+    words. The case behind it: an English video about posture came back as unrelated word
+    salad, with exit 0. Words are cut to five letters so plurals match, and any script counts.
+    `--title` gives `--sub` and `--panel` the same check.
+  - **`scholar-lookup.py`** takes `pmid:<n>` and PMCIDs, and asks Europe PMC about every DOI
+    for its PMID, its PMCID and an open copy agents can reach. When OpenAlex's metered title
+    search gives nothing, it tries Europe PMC. `--search` lists candidates for a fielded query,
+    and `--fulltext` turns an open-access article's JATS XML into Markdown: sections as
+    headings, captions kept, empty sections dropped, references counted. Europe PMC needs no
+    key and no e-mail, so no contact is sent. It is folded into the existing paper recipe
+    rather than shipped as the proposal's separate `epmc-lookup.py`, so papers keep one recipe.
+  - **The search tip:** the toolchain page's yt-dlp row has a `ytsearch` line that lists each
+    hit's id, channel, title and length before any transcript is fetched.
+  - **Docs:** the toolchain page's scholar-lookup row and video drain recipe, the ladder's T0
+    line, and FEATURES' toolchain row, which now names papers.
+  - **Tested:** 9 new offline tests, with fixtures cut down from live answers. Live on
+    2026-12-07: a PMID lookup with full text (38 KB of Markdown), a fielded search, a DOI with
+    no open copy in Europe PMC, the search line, and a TED talk's transcript, whose title
+    came from the same call and passed. A forced mismatch warns.
+
 - **`FEATURES.md` names SETUP's sections instead of linking their numbers.** The first sync of
   the entry below into an instance failed `test_features.py`, because FEATURES linked SETUP.md
   by numbered heading anchor and that instance's SETUP keeps no bootstrap sections and no

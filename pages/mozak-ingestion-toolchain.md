@@ -48,7 +48,7 @@ sessions behave consistently instead of each rediscovering an approach.
 
 | Tool | Use for |
 |---|---|
-| `yt-dlp` | Transcripts without the video (`--skip-download --write-subs --write-auto-subs --sub-format json3`; **prefer `json3` — YouTube's native timed-text JSON has none of VTT's rolling duplicates**); audio for Whisper (`-x --audio-format wav`); metadata (`--dump-json`). **Install it with `uv`, never from the distribution** (SETUP §6, Ingestion toolchain): YouTube also needs a JavaScript runtime and the `yt-dlp-ejs` solver, and missing either degrades quietly; the reasoning is in *`yt-dlp` and its JavaScript runtime* below. `yt-transcript.py` checks both from yt-dlp's own `-v` header, and passes `.personal-shared/cookies.txt` through when present and `advanced_acquisition` is set — for age-restricted or members-only content; public captions need no cookies, and a daily-profile export risks the Google account |
+| `yt-dlp` | Transcripts without the video (`--skip-download --write-subs --write-auto-subs --sub-format json3`; **prefer `json3` — YouTube's native timed-text JSON has none of VTT's rolling duplicates**); audio for Whisper (`-x --audio-format wav`); metadata (`--dump-json`); a search before any fetch (`yt-dlp "ytsearch6:<query>" --flat-playlist --print "%(id)s | %(channel)s | %(title)s | %(duration_string)s"` lists each hit's id, channel, title and length, so shorts, two-hour podcasts and re-upload channels drop out before a transcript is spent). **Install it with `uv`, never from the distribution** (SETUP §6, Ingestion toolchain): YouTube also needs a JavaScript runtime and the `yt-dlp-ejs` solver, and missing either degrades quietly; the reasoning is in *`yt-dlp` and its JavaScript runtime* below. `yt-transcript.py` checks both from yt-dlp's own `-v` header, and passes `.personal-shared/cookies.txt` through when present and `advanced_acquisition` is set — for age-restricted or members-only content; public captions need no cookies, and a daily-profile export risks the Google account |
 | `ffmpeg` / `ffprobe` | Inspect (`ffprobe -v error -show_format -show_streams`) and convert media — e.g. downmix to 16 kHz mono WAV before Whisper |
 | `whisper` | ASR when **no captions exist**: `uv run tools/recipes/whisper-transcript.py` on a 16 kHz mono WAV from ffmpeg (faster-whisper, `small.en`, int8 on the CPU, silence skipped). Captions the host *refused* are not this case: see *Video/audio* under the drain recipes |
 | `pdftotext` (poppler) | PDF → text (`-layout` preserves columns); scanned PDFs need OCR (`tesseract`) instead |
@@ -57,7 +57,7 @@ sessions behave consistently instead of each rediscovering an approach.
 | `jq`, `unzip` / `tar` | Explore JSON dumps; unpack archives (then recurse the drain over the contents) |
 | `curl` / `wget` | One-off fetches and probing. For anything that should leave provenance, prefer the recipe below |
 | `tools/recipes/web-fetch.py` | URL → extracted markdown + a provenance record, recording robots and honouring the fetch budget; `--probe` reports a host's official access paths instead of fetching. Rungs T0–T2, stdlib, no installs ([[mozak-web-acquisition-ladder]]) |
-| `tools/recipes/scholar-lookup.py` | DOI / arXiv id / title → capture-ready frontmatter + the open-access copy, from Crossref, OpenAlex, arXiv (and Unpaywall if you set a contact). Rung T0 for papers: registries, never the publisher's page |
+| `tools/recipes/scholar-lookup.py` | DOI / arXiv id / PubMed id / title → capture-ready frontmatter + the open-access copy, from Crossref, OpenAlex, arXiv, Europe PMC (and Unpaywall if you set a contact). `--search` takes Europe PMC's fielded queries when no search engine is at hand, and `--fulltext` adds an open-access article as Markdown. Rung T0 for papers: registries, never the publisher's page |
 | `tools/recipes/web-worklist.py` | Multi-page work without a crawler: `add <url> --why`, `show`, `run --yes` — the agent's chosen references become targeted pulls, capped by the budget, each row carrying its reason |
 | `tools/recipes/web-har-harvest.py` | A HAR you exported (`raw/`) → document responses into the store, credentials discarded by construction. Rung T6; consent only |
 | `tools/recipes/web-impersonate.py` | `uv run`; rung T3 — a browser's TLS handshake for a fingerprinting WAF. `advanced_acquisition` only |
@@ -123,7 +123,10 @@ contract header (`head -6 tools/recipes/yt-transcript.py`), not restated here.
   a file in `raw/`, and clean it with `yt-transcript.py --panel <file>`. Whisper comes after
   that, for media with no captions at all or no URL: ffmpeg → 16 kHz mono WAV →
   `whisper-transcript.py`. The recipe's failure message says which case `yt-dlp`'s output
-  points to. VTT auto-caption repeats are collapsed by the recipe.
+  points to. VTT auto-caption repeats are collapsed by the recipe. A transcript that arrives
+  can still be fiction (a corrupt or mistranslated track, exit 0), so the recipe warns when it
+  shares almost no content words with the video's title: read its opening lines before
+  capturing it.
 - **PDF** → `pdftotext -layout`; scans → tesseract. Text goes into the `sources/`
   capture; keep the PDF itself in `assets/` only if its fidelity matters.
 - **A live URL** → don't hand-roll it: `python3 tools/recipes/web-fetch.py <url>` (rung

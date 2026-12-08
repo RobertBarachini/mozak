@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
 # recipe: scholar-lookup
-# input:  a DOI, an arXiv id, or a quoted title
-# output: capture-ready frontmatter + the best open-access full-text URL on stdout (--json for the merged record)
+# input:  a DOI, an arXiv id, pmid:<n>, a PMCID, or a quoted title; with --search, a Europe PMC query
+# output: capture-ready frontmatter + the best open-access full-text URL on stdout (--fulltext adds the open-access text; --json for the merged record); --search lists candidates
 # needs:  nothing (stdlib); every source is keyless. Sends your contact ONLY to Crossref/Unpaywall, only if set
-# usage:  python3 tools/recipes/scholar-lookup.py <doi | arxiv:id | "title words"> [--json]
+# usage:  python3 tools/recipes/scholar-lookup.py <doi | arxiv:id | pmid:n | PMCn | "title words"> [--fulltext] [--json] | --search 'QUERY' [-n 5]
 
 """Rung T0 for papers: don't scrape the publisher — ask the registries.
 
-Given a DOI, an arXiv id, or a title, this asks Crossref (canonical metadata),
-OpenAlex (open-access location, citation count) and arXiv (for preprints) —
+Given a DOI, an arXiv id, a PubMed id, a PMCID, or a title, this asks Crossref
+(canonical metadata), OpenAlex (open-access location, citation count), arXiv (for
+preprints) and Europe PMC (PubMed ids and an open-access copy agents can reach) —
 all keyless, all verified working in 2026 — and prints a frontmatter block
 ready to paste into a `sources/` capture, plus the best open-access URL. It
-never touches the publisher's page. Unpaywall, which gives the most precise OA
+never touches the publisher's page.
+
+Europe PMC also covers what a search engine would otherwise be needed for: --search
+takes its fielded query syntax (AUTH:"Momma H", TITLE:"exact phrase", DOI:"10.x/y",
+EXT_ID:<pmid>, SRC:MED for peer-reviewed only or SRC:PPR for preprints, AND/OR/NOT)
+and lists candidates with their ids, and --fulltext turns an open-access article's
+full text into Markdown for the capture. It answers when a search budget runs out,
+when PubMed's pages serve a cookie wall, and when a publisher refuses agents
+(all three seen 2026-08-29), and it asks for neither a key nor an e-mail. A title
+search goes to OpenAlex first and to Europe PMC when OpenAlex gives nothing. Unpaywall, which gives the most precise OA
 verdict, *requires* an e-mail; it is queried only when you have set
 `identity.contact`, and the output says whether it was. Crossref's polite pool
 likewise uses that contact if present. Nothing else leaves your machine.
@@ -38,6 +48,9 @@ import policy as _policy  # noqa: E402
 
 ROOT = HERE.parent.parent
 DOI_RE = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.I)
+PMID_RE = re.compile(r"pmid:\s*(\d{1,9})", re.I)
+PMCID_RE = re.compile(r"(?:pmcid:\s*)?(PMC\d+)", re.I)
+EPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 ARXIV_RE = re.compile(r"(?:arxiv:)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})", re.I)
 ATOM = {"a": "http://www.w3.org/2005/Atom"}
 
@@ -54,6 +67,12 @@ def classify_query(q: str) -> tuple[str, str]:
     m = DOI_RE.search(q)
     if m:
         return "doi", m.group(1).rstrip(".,;)")
+    m = PMID_RE.fullmatch(q)
+    if m:
+        return "pmid", m.group(1)
+    m = PMCID_RE.fullmatch(q)
+    if m:
+        return "pmcid", m.group(1).upper()
     m = ARXIV_RE.fullmatch(q) or (ARXIV_RE.search(q) if "arxiv" in q.lower() else None)
     if m:
         return "arxiv", m.group(1)
@@ -119,6 +138,93 @@ def parse_openalex_search(d: dict) -> list[dict]:
              "cited_by": r.get("cited_by_count")} for r in d.get("results", [])]
 
 
+def parse_epmc(r: dict) -> dict:
+    """One Europe PMC `resultType=core` record."""
+    urls = (r.get("fullTextUrlList") or {}).get("fullTextUrl", [])
+
+    def oa(style):
+        return next((u.get("url") for u in urls if u.get("availability") == "Open access"
+                     and u.get("site") == "Europe_PMC" and u.get("documentStyle") == style), None)
+    pmid, pmcid = r.get("pmid"), r.get("pmcid")
+    return {"title": (r.get("title") or "").strip().rstrip(".") or None,
+            "authors": [a["fullName"] for a in (r.get("authorList") or {}).get("author", []) if a.get("fullName")],
+            "published": r.get("firstPublicationDate") or r.get("pubYear"),
+            "venue": ((r.get("journalInfo") or {}).get("journal") or {}).get("title"),
+            "doi": r.get("doi"), "pmid": pmid, "pmcid": pmcid,
+            "is_oa": r.get("isOpenAccess") == "Y", "oa_url": oa("html"), "pdf_url": oa("pdf"),
+            "license": r.get("license"), "cited_by": r.get("citedByCount"),
+            "url": (f"https://europepmc.org/abstract/MED/{pmid}" if pmid
+                    else f"https://europepmc.org/article/PMC/{pmcid}" if pmcid else None),
+            "source": "europepmc"}
+
+
+def parse_epmc_search(d: dict) -> list[dict]:
+    return [{"title": e["title"], "year": (e["published"] or "")[:4] or None, "doi": e["doi"],
+             "cited_by": e["cited_by"], "pmid": e["pmid"], "pmcid": e["pmcid"],
+             "venue": e["venue"], "is_oa": e["is_oa"]}
+            for e in map(parse_epmc, (d.get("resultList") or {}).get("result", []))]
+
+
+def jats_to_markdown(xml_text: str, level: int = 2) -> str:
+    """An open-access article's JATS XML -> Markdown: the abstract, then the body's sections
+    as headings below `level`, paragraphs and list items as text, and figures and tables as
+    their captions. The reference list is counted, not copied."""
+    root = ET.fromstring(xml_text)
+    out = []
+
+    def text(el):
+        return re.sub(r"\s+", " ", "".join(el.itertext())).strip()
+
+    def walk(el, depth):
+        for ch in el:
+            if ch.tag == "title" and text(ch):
+                out.append("#" * min(depth, 6) + " " + text(ch))
+            elif ch.tag == "p" and text(ch):
+                out.append(text(ch))
+            elif ch.tag == "sec":
+                walk(ch, depth + 1)
+            elif ch.tag == "list":
+                out.extend("- " + text(i) for i in ch.iter("list-item"))
+            elif ch.tag in ("fig", "table-wrap", "supplementary-material"):
+                cap = ch.find(".//caption")
+                label = ch.findtext("label") or {"fig": "Figure", "table-wrap": "Table"}.get(
+                    ch.tag, "Supplementary material")
+                if cap is not None and text(cap):
+                    out.append(f"*{label.strip()}: {text(cap)}*")
+            elif ch.tag in ("disp-quote", "boxed-text"):
+                walk(ch, depth)
+
+    abstract = root.find(".//article-meta/abstract")
+    if abstract is not None:
+        if abstract.find("title") is None:
+            out.append("#" * (level + 1) + " Abstract")
+        walk(abstract, level + 1)
+    body = root.find("body")
+    if body is not None:
+        walk(body, level)
+    out = _drop_empty_headings(out)
+    refs = len(root.findall(".//ref-list//ref"))
+    if refs:
+        out.append(f"*{refs} references, not copied: they are in the full-text XML.*")
+    return "\n\n".join(out)
+
+
+def _drop_empty_headings(blocks: list) -> list:
+    """Drop a heading with nothing under it before the next heading of its level or higher."""
+    def depth(b):
+        return len(b) - len(b.lstrip("#")) if b.startswith("#") else 0
+    kept = []
+    for i, b in enumerate(blocks):
+        d = depth(b)
+        if d:
+            rest = blocks[i + 1:]
+            nxt = next((x for x in rest if not depth(x) or depth(x) <= d), None)
+            if nxt is None or depth(nxt):
+                continue
+        kept.append(b)
+    return kept
+
+
 # ----------------------------------------------------------------- lookups (network)
 
 def _get_json(wf, cfg, url: str, host_delay: float = 1.0):
@@ -134,9 +240,25 @@ def _get_json(wf, cfg, url: str, host_delay: float = 1.0):
         return None, "non-json"
 
 
+def epmc_search(wf, cfg, query: str, n: int):
+    """Europe PMC search -> (raw response or None, status)."""
+    return _get_json(wf, cfg, f"{EPMC}/search?" + urllib.parse.urlencode(
+        {"query": query, "format": "json", "resultType": "core", "pageSize": n}))
+
+
 def lookup(wf, cfg, kind: str, q: str, contact: str) -> dict:
     out = {"query": q, "kind": kind, "queried": [], "skipped": [], "candidates": []}
     doi = q if kind == "doi" else None
+
+    if kind in ("pmid", "pmcid"):
+        d, st = epmc_search(wf, cfg, f"EXT_ID:{q} AND SRC:MED" if kind == "pmid" else f"PMCID:{q}", 1)
+        out["queried"].append(f"europepmc ({st})")
+        recs = (d or {}).get("resultList", {}).get("result", [])
+        if recs:
+            out["europepmc"] = parse_epmc(recs[0])
+            doi = out["europepmc"]["doi"]
+        if not doi:
+            return out
 
     if kind == "title":
         d, st = _get_json(wf, cfg, "https://api.openalex.org/works?"
@@ -144,9 +266,17 @@ def lookup(wf, cfg, kind: str, q: str, contact: str) -> dict:
         out["queried"].append(f"openalex search ({st}; anonymous use is metered ~100/day)")
         if d:
             out["candidates"] = parse_openalex_search(d)
-            doi = next((c["doi"] for c in out["candidates"] if c.get("doi")), None)
-            if not doi:
-                return out
+        if not out["candidates"]:
+            d, st = epmc_search(wf, cfg, f'TITLE:"{q}"', 3)
+            out["queried"].append(f"europepmc title search ({st}; OpenAlex gave nothing)")
+            recs = (d or {}).get("resultList", {}).get("result", [])
+            if recs:
+                out["candidates"] = parse_epmc_search(d)
+                # the record whose DOI the lookup follows, so ids and metadata name one paper
+                out["europepmc"] = parse_epmc(next((r for r in recs if r.get("doi")), recs[0]))
+        doi = next((c["doi"] for c in out["candidates"] if c.get("doi")), None)
+        if not doi:
+            return out
 
     if kind == "arxiv":
         rec_url = "http://export.arxiv.org/api/query?" + urllib.parse.urlencode({"id_list": q})
@@ -180,24 +310,36 @@ def lookup(wf, cfg, kind: str, q: str, contact: str) -> dict:
                 out["unpaywall"] = parse_unpaywall(d)
         else:
             out["skipped"].append("unpaywall — requires an e-mail; set identity.contact to enable")
+        if "europepmc" not in out:
+            d, st = epmc_search(wf, cfg, f'DOI:"{doi}"', 1)
+            out["queried"].append(f"europepmc ({st})")
+            recs = (d or {}).get("resultList", {}).get("result", [])
+            if recs:
+                out["europepmc"] = parse_epmc(recs[0])
         out["doi"] = doi
     return out
 
 
 def merge(res: dict) -> dict:
     """Best value per field, most authoritative source first."""
-    srcs = [res.get(k) for k in ("crossref", "arxiv", "openalex", "unpaywall") if res.get(k)]
+    srcs = [res.get(k) for k in ("crossref", "arxiv", "europepmc", "openalex", "unpaywall") if res.get(k)]
     def first(field):
         return next((s[field] for s in srcs if s.get(field)), None)
     oa = res.get("unpaywall") or {}
-    best_pdf = oa.get("pdf_url") or (res.get("arxiv") or {}).get("pdf_url") or (res.get("openalex") or {}).get("pdf_url")
-    best_url = best_pdf or oa.get("oa_url") or (res.get("openalex") or {}).get("oa_url")
+    ep = res.get("europepmc") or {}
+    ox = res.get("openalex") or {}
+    best_pdf = oa.get("pdf_url") or (res.get("arxiv") or {}).get("pdf_url") or ep.get("pdf_url") or ox.get("pdf_url")
+    best_url = best_pdf or oa.get("oa_url") or ep.get("oa_url") or ox.get("oa_url")
+    cited, cited_src = ((ox["cited_by"], "OpenAlex") if ox.get("cited_by") is not None
+                        else (ep["cited_by"], "Europe PMC") if ep.get("cited_by") is not None else (None, None))
     return {"title": first("title"), "authors": first("authors") or [], "published": first("published"),
             "venue": first("venue"), "doi": res.get("doi"), "arxiv_id": (res.get("arxiv") or {}).get("arxiv_id"),
+            "pmid": ep.get("pmid"), "pmcid": ep.get("pmcid"),
             "url": f"https://doi.org/{res['doi']}" if res.get("doi") else first("url"),
-            "oa_status": oa.get("oa_status") or first("oa_status"), "oa_url": best_url,
-            "license": oa.get("license") or first("license"),
-            "cited_by": (res.get("openalex") or {}).get("cited_by")}
+            "oa_status": oa.get("oa_status") or ox.get("oa_status") or ("open" if ep.get("is_oa") else None),
+            "oa_url": best_url, "license": oa.get("license") or first("license"),
+            "fulltext_pmcid": ep.get("pmcid") if ep.get("is_oa") else None,
+            "cited_by": cited, "cited_by_src": cited_src}
 
 
 def render(m: dict, res: dict) -> str:
@@ -217,10 +359,15 @@ def render(m: dict, res: dict) -> str:
     else:
         lines.append(f"- No open-access copy found (status: {m['oa_status'] or 'unknown'}). "
                      f"Rung T2 (Wayback) or your own institutional access is next — not the paywall.")
+    if m.get("fulltext_pmcid"):
+        lines.append("- Open-access text agents can reach: Europe PMC; --fulltext adds it below as Markdown.")
     if m["venue"]:
         lines.append(f"- Venue: {m['venue']}")
+    ids = [f"PMID {m['pmid']}" if m.get("pmid") else "", f"PMCID {m['pmcid']}" if m.get("pmcid") else ""]
+    if any(ids):
+        lines.append(f"- Identifiers: {', '.join(i for i in ids if i)}")
     if m["cited_by"] is not None:
-        lines.append(f"- Cited by (OpenAlex): {m['cited_by']}")
+        lines.append(f"- Cited by ({m.get('cited_by_src') or 'OpenAlex'}): {m['cited_by']}")
     if res.get("candidates") and len(res["candidates"]) > 1:
         lines += ["", "## Other title matches (verify you have the right one)", ""]
         lines += [f"- {c['title']} ({c['year']}) — doi:{c['doi'] or '?'}, cited {c['cited_by']}"
@@ -235,7 +382,13 @@ def render(m: dict, res: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("query", help='a DOI, "arxiv:2301.01234", or a "quoted title"')
+    ap.add_argument("query", help='a DOI, "arxiv:2301.01234", "pmid:35228201", a PMCID, or a "quoted title"; '
+                                  "with --search, a Europe PMC query")
+    ap.add_argument("--search", action="store_true",
+                    help="list Europe PMC records matching the query instead of looking one up")
+    ap.add_argument("-n", type=int, default=5, help="with --search: how many records (1-25, default 5)")
+    ap.add_argument("--fulltext", action="store_true",
+                    help="add the open-access full text from Europe PMC as Markdown, when there is one")
     ap.add_argument("--json", action="store_true", help="emit the merged record and raw source fields")
     ap.add_argument("--root", type=Path, default=ROOT)
     args = ap.parse_args()
@@ -246,6 +399,8 @@ def main() -> int:
         return 2
     wf = _load_webfetch()
     wf.STORE = args.root / "_generated" / "fetch"
+    if args.search:
+        return search_main(wf, cfg, args)
     kind, q = classify_query(args.query)
     contact = (cfg["identity"]["contact"] or "").strip()
     ok, why = _policy.looks_reachable(contact)
@@ -257,12 +412,59 @@ def main() -> int:
     if not ok and (cfg["identity"]["contact"] or "").strip():
         res["skipped"].append(f"contact not sent — {why}")
     m = merge(res)
+    if args.fulltext and m.get("fulltext_pmcid"):
+        url = f"{EPMC}/{m['fulltext_pmcid']}/fullTextXML"
+        wf.rate_limit(urllib.parse.urlsplit(url).netloc, 1.0)
+        rec = wf.fetch(url, cfg, {"Accept": "application/xml"})
+        wf.log_append({k: v for k, v in rec.items() if not k.startswith("_") and k not in ("text", "headers")}
+                      | {"rung": "T0", "tool": "scholar-lookup", "verdict": "ok" if rec.get("http_status") == 200 else "error"})
+        res["queried"].append(f"europepmc full text ({rec.get('http_status')})")
+        if rec.get("http_status") == 200:
+            try:
+                res["fulltext"] = jats_to_markdown(rec["text"])
+            except ET.ParseError as e:
+                print(f"warning: Europe PMC's full text did not parse ({e}); use the Full text URL.", file=sys.stderr)
+    elif args.fulltext:
+        print("note: Europe PMC has no open-access full text for this record; the output's Full "
+              "text line is the way in, if it has one.", file=sys.stderr)
     if args.json:
         print(json.dumps({"merged": m, **res}, indent=2, sort_keys=True))
     else:
         print(render(m, res))
+        if res.get("fulltext"):
+            print(f"\n## Full text (Europe PMC {m['fulltext_pmcid']}, license: {m['license'] or 'see the article'})\n")
+            print(res["fulltext"])
     if not (m["title"] or res.get("candidates")):
         print(f"\nerror: nothing found for {kind} {q!r} — {'; '.join(res['queried'])}", file=sys.stderr)
+        return 4
+    return 0
+
+
+def render_search(cands: list[dict], total) -> str:
+    lines = [f"{len(cands)} of {total} Europe PMC records"]
+    for c in cands:
+        ident = f"pmid:{c['pmid']}" if c.get("pmid") else c.get("pmcid") or (f"doi {c['doi']}" if c.get("doi") else "?")
+        meta = " · ".join(x for x in (c.get("year"), c.get("venue"), "open access" if c.get("is_oa") else "",
+                                      f"cited {c['cited_by']}" if c.get("cited_by") is not None else "") if x)
+        lines += ["", f"{ident}  {meta}", f"  {c.get('title') or '(no title)'}"]
+        if c.get("doi"):
+            lines.append(f"  doi:{c['doi']}")
+    lines += ["", "Look one up: python3 tools/recipes/scholar-lookup.py <pmid:n | PMCn | doi> [--fulltext]"]
+    return "\n".join(lines)
+
+
+def search_main(wf, cfg, args) -> int:
+    d, st = epmc_search(wf, cfg, args.query, max(1, min(args.n, 25)))
+    if not d:
+        print(f"error: Europe PMC search failed ({st}) for {args.query!r}", file=sys.stderr)
+        return 4
+    cands = parse_epmc_search(d)
+    if args.json:
+        print(json.dumps({"query": args.query, "hits": d.get("hitCount"), "candidates": cands}, indent=2))
+    elif cands:
+        print(render_search(cands, d.get("hitCount")))
+    if not cands:
+        print(f"error: no Europe PMC records for {args.query!r}", file=sys.stderr)
         return 4
     return 0
 

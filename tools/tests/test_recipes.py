@@ -969,6 +969,115 @@ class Scholar(unittest.TestCase):
         self.assertEqual(self.s.merge(res)["oa_url"], "https://up/p.pdf")
 
 
+class ScholarEuropePmc(unittest.TestCase):
+    """Europe PMC inside scholar-lookup (2026-12): PubMed ids, a fielded search and
+    open-access full text, keyless. Fixtures are cut down from live answers."""
+
+    REC = {"id": "35228201", "source": "MED", "pmid": "35228201", "pmcid": "PMC9209691",
+           "doi": "10.1136/bjsports-2021-105061", "title": "Muscle-strengthening activities are associated "
+           "with lower risk and mortality.", "pubYear": "2022", "firstPublicationDate": "2022-02-28",
+           "isOpenAccess": "Y", "license": "cc by", "citedByCount": 176,
+           "authorList": {"author": [{"fullName": "Momma H"}, {"fullName": "Kawakami R"}]},
+           "journalInfo": {"journal": {"title": "British journal of sports medicine"}},
+           "fullTextUrlList": {"fullTextUrl": [
+               {"availability": "Subscription required", "documentStyle": "doi", "site": "DOI",
+                "url": "https://doi.org/10.1136/bjsports-2021-105061"},
+               {"availability": "Open access", "documentStyle": "html", "site": "Europe_PMC",
+                "url": "https://europepmc.org/articles/PMC9209691"},
+               {"availability": "Open access", "documentStyle": "pdf", "site": "Europe_PMC",
+                "url": "https://europepmc.org/articles/PMC9209691?pdf=render"}]}}
+
+    def setUp(self):
+        self.s = load(RECIPES / "scholar-lookup.py")
+
+    def test_pubmed_ids_are_query_kinds(self):
+        c = self.s.classify_query
+        self.assertEqual(c("pmid:35228201"), ("pmid", "35228201"))
+        self.assertEqual(c("PMID: 35228201"), ("pmid", "35228201"))
+        self.assertEqual(c("PMC9209691"), ("pmcid", "PMC9209691"))
+        self.assertEqual(c("pmcid:pmc9209691"), ("pmcid", "PMC9209691"))
+        self.assertEqual(c("35228201"), ("title", "35228201"))   # a bare number names nothing
+
+    def test_record_parses_and_takes_only_europe_pmcs_own_open_copy(self):
+        e = self.s.parse_epmc(self.REC)
+        self.assertEqual((e["pmid"], e["pmcid"], e["doi"]), ("35228201", "PMC9209691", "10.1136/bjsports-2021-105061"))
+        self.assertEqual(e["title"], "Muscle-strengthening activities are associated with lower risk and mortality")
+        self.assertEqual(e["oa_url"], "https://europepmc.org/articles/PMC9209691")
+        self.assertEqual(e["pdf_url"], "https://europepmc.org/articles/PMC9209691?pdf=render")
+        self.assertTrue(e["is_oa"])
+        self.assertEqual(e["url"], "https://europepmc.org/abstract/MED/35228201")
+        closed = dict(self.REC, isOpenAccess="N", fullTextUrlList={"fullTextUrl": self.REC["fullTextUrlList"]["fullTextUrl"][:1]})
+        self.assertEqual((self.s.parse_epmc(closed)["is_oa"], self.s.parse_epmc(closed)["oa_url"]), (False, None))
+
+    def test_merge_and_render_carry_the_ids_and_the_full_text_route(self):
+        res = {"doi": "10.1136/bjsports-2021-105061", "queried": ["europepmc (200)"], "skipped": [],
+               "europepmc": self.s.parse_epmc(self.REC)}
+        m = self.s.merge(res)
+        self.assertEqual((m["pmid"], m["fulltext_pmcid"], m["oa_status"]), ("35228201", "PMC9209691", "open"))
+        self.assertEqual((m["cited_by"], m["cited_by_src"]), (176, "Europe PMC"))
+        out = self.s.render(m, res)
+        for needle in ("Identifiers: PMID 35228201, PMCID PMC9209691", "--fulltext", "Cited by (Europe PMC): 176"):
+            self.assertIn(needle, out)
+        res["openalex"] = {"cited_by": 350, "oa_status": "hybrid", "pdf_url": "https://pub/x.pdf", "source": "openalex"}
+        m = self.s.merge(res)
+        self.assertEqual((m["cited_by"], m["cited_by_src"], m["oa_status"]), (350, "OpenAlex", "hybrid"))
+        self.assertEqual(m["oa_url"], "https://europepmc.org/articles/PMC9209691?pdf=render")  # agent-reachable first
+
+    def test_search_lists_candidates_with_a_next_step(self):
+        d = {"hitCount": 264, "resultList": {"result": [self.REC]}}
+        cands = self.s.parse_epmc_search(d)
+        self.assertEqual(cands[0]["year"], "2022")
+        out = self.s.render_search(cands, 264)
+        for needle in ("1 of 264 Europe PMC records", "pmid:35228201", "open access", "doi:10.1136/", "scholar-lookup.py <pmid"):
+            self.assertIn(needle, out)
+
+    def test_title_falls_back_to_europe_pmc_and_keeps_one_paper(self):
+        """OpenAlex's title search is metered; when it gives nothing, Europe PMC answers, and the
+        ids must come from the record whose DOI the lookup then follows."""
+        no_doi = dict(self.REC, pmid="1", pmcid=None, doi=None)
+        calls = []
+
+        class FakeFetch:
+            @staticmethod
+            def rate_limit(host, delay):
+                pass
+
+            @staticmethod
+            def log_append(rec):
+                pass
+
+            @staticmethod
+            def fetch(url, cfg, headers):
+                calls.append(url)
+                if "europepmc" in url and "TITLE" in url:
+                    return {"http_status": 200, "text": json.dumps({"hitCount": 2, "resultList": {"result": [no_doi, ScholarEuropePmc.REC]}})}
+                return {"http_status": 429, "text": ""}
+
+        out = self.s.lookup(FakeFetch, {}, "title", "Muscle-strengthening activities", "")
+        self.assertEqual(out["doi"], "10.1136/bjsports-2021-105061")
+        self.assertEqual(out["europepmc"]["pmid"], "35228201")
+        self.assertIn("OpenAlex gave nothing", "; ".join(out["queried"]))
+        self.assertFalse(any("DOI%3A" in u for u in calls), "a second Europe PMC call for the DOI")
+
+    def test_full_text_becomes_markdown_without_empty_sections(self):
+        xml = ("<article><front><article-meta><abstract><title>Abstract</title><sec><title>Objective</title>"
+               "<p>To quantify.</p></sec></abstract></article-meta></front><body>"
+               "<sec><title>Methods</title><p>We   searched\n MEDLINE.</p>"
+               "<fig><label>Figure 1</label><caption><p>Flow of studies.</p></caption></fig>"
+               "<list><list-item><p>one</p></list-item><list-item><p>two</p></list-item></list>"
+               "<sec><title>Empty</title></sec></sec>"
+               "<sec><title>Associated Data</title><sec><title>Supplementary</title><supplementary-material/></sec></sec>"
+               "<ref-list><ref/><ref/></ref-list></body></article>")
+        md = self.s.jats_to_markdown(xml)
+        self.assertEqual(md.split("\n\n"), [
+            "### Abstract", "#### Objective", "To quantify.", "### Methods", "We searched MEDLINE.",
+            "*Figure 1: Flow of studies.*", "- one", "- two",
+            "*2 references, not copied: they are in the full-text XML.*"])
+        untitled = self.s.jats_to_markdown("<article><front><article-meta><abstract><p>Plain.</p></abstract>"
+                                           "</article-meta></front></article>")
+        self.assertEqual(untitled, "### Abstract\n\nPlain.")
+
+
 # ------------------------------------------------------------ yt-transcript
 
 class Transcript(unittest.TestCase):
@@ -1071,6 +1180,43 @@ class TranscriptRefusal(unittest.TestCase):
         self.assertIn("SETUP.md", w[0])
         self.assertEqual(self.yt.age_warnings(dt.date(2026, 11, 20), today), [])
         self.assertEqual(self.yt.age_warnings(None, today), [])
+
+
+class TranscriptMatchesVideo(unittest.TestCase):
+    """A fetch can succeed and return fiction (2026-08-29: an English video about posture came
+    back as unrelated word salad, exit 0), so the transcript is checked against the title."""
+
+    SALAD = ("I wish your Gallery and watch your Dad was the first YouTube video to your head down to "
+             "Kids Fun Fun Vietnam developer has come everywhere for Mazda cancel the Lost and freight train")
+    TITLE = "Fix Your Posture: 5 Desk Stretches That Actually Work"
+
+    def setUp(self):
+        self.yt = load(RECIPES / "yt-transcript.py")
+
+    def test_word_salad_warns_and_a_real_transcript_does_not(self):
+        w = self.yt.overlap_warning(self.SALAD, self.TITLE)
+        self.assertIn("shares 0 of the title's", w)
+        self.assertIn("false alarm", w)
+        real = "Most posture problems come from sitting, so set up your desk and do these stretches."
+        self.assertIsNone(self.yt.overlap_warning(real, self.TITLE))
+
+    def test_short_or_missing_titles_and_other_scripts(self):
+        o = self.yt.overlap_warning
+        self.assertIsNone(o(self.SALAD, "Me at the zoo"))       # one content word: nothing to judge
+        self.assertIsNone(o(self.SALAD, None))
+        self.assertIsNone(o("Danes o drži in raztezanju za pisarno.", "Pravilna drža: raztezanje za pisarno"))
+        self.assertIsNotNone(o("Сегодня мы говорим о погоде.", "Правильная осанка: упражнения для офиса"))
+
+    def test_the_cli_warns_on_stderr_and_still_prints(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            sub = Path(td) / "x.json3"
+            sub.write_text(json.dumps({"events": [{"tStartMs": 0, "segs": [{"utf8": self.SALAD}]}]}), encoding="utf-8")
+            r = subprocess.run([sys.executable, str(RECIPES / "yt-transcript.py"), "--sub", str(sub),
+                                "--title", self.TITLE], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("warning: the transcript shares", r.stderr)
+        self.assertIn("freight train", r.stdout)
 
 
 class TranscriptPanel(unittest.TestCase):

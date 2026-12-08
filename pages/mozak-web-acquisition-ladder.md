@@ -103,8 +103,9 @@ whatever that account may read, you may read; nothing more.
 ### The recipes, by rung
 
 - **T0** `web-fetch.py --probe <url>` (what a host declares: robots, signals, sitemaps, feeds,
-  `llms.txt`, JSON-LD, `security.txt`) · `scholar-lookup.py <doi|arxiv|"title">` (registries
-  instead of publishers: capture-ready frontmatter + the open-access copy).
+  `llms.txt`, JSON-LD, `security.txt`) · `scholar-lookup.py <doi|arxiv|pmid|"title">` (registries
+  instead of publishers: capture-ready frontmatter + the open-access copy; `--search` finds
+  papers through Europe PMC when no search engine is at hand).
 - **T1** `web-fetch.py <url>` · `--links` surfaces a page's references for the worklist.
 - **T2** `web-fetch.py --archive <url>` (Wayback CDX).
 - **T3** `web-impersonate.py <url>` — `uv run`; `advanced_acquisition` only.

@@ -3,7 +3,7 @@
 # input:  YouTube URL; or a .json3/.srv3/.vtt subtitle file via --sub; or a pasted transcript panel via --panel
 # output: clean transcript text on stdout (VTT repeats collapsed; a panel becomes stamped paragraphs under chapters)
 # needs:  URL mode: yt-dlp + a JS runtime + yt-dlp-ejs (SETUP §6, Ingestion toolchain); --sub, --panel: nothing
-# usage:  python3 tools/recipes/yt-transcript.py <url> [--lang en] [--keep-timestamps] | --sub FILE | --panel FILE|-
+# usage:  python3 tools/recipes/yt-transcript.py <url> [--lang en] [--keep-timestamps] | --sub FILE | --panel FILE|- [--title T]
 
 """Fetch and/or clean a YouTube transcript into capture-ready plain text.
 
@@ -37,6 +37,13 @@ yt-dlp's own output points to, rather than guessing "no captions" for every fail
 A stale yt-dlp is the other quiet failure: its challenge solver can be present, so `-v`
 reports nothing missing, and still fail every challenge. yt-dlp's version is its build
 date, so the runtime check also warns when that date is more than STALE_DAYS old.
+
+**A success can be fiction.** A caption track can come back corrupt or machine-translated
+from a misidentified language, with exit 0 and a plausible size (seen 2026-08-29: an English
+video about posture returned unrelated word salad). URL mode reads the video's title in the
+same yt-dlp call and warns when the transcript shares almost none of its content words;
+--title gives --sub and --panel the same check. It warns and never exits, since a title can
+legitimately differ from what is said.
 """
 
 import argparse
@@ -236,9 +243,9 @@ def failure_message(kind: str, lang: str, said: str) -> str:
                    "Whisper: tools/recipes/whisper-transcript.py.")
 
 
-def fetch_sub(url: str, lang: str) -> Path:
-    """Fetch subtitles into a temp dir, preferring json3. Returns a path that outlives
-    the temp dir by being copied to a second one the caller never has to clean up."""
+def fetch_sub(url: str, lang: str):
+    """Fetch subtitles into a temp dir, preferring json3, and the video's title in the same
+    call. Returns (subtitle path, title or None); the temp dir is left for the OS to clear."""
     cfg, _prov = _policy.load(ROOT)
     refusal = _policy.gate(cfg)
     if refusal:
@@ -254,17 +261,50 @@ def fetch_sub(url: str, lang: str) -> Path:
     td = Path(tempfile.mkdtemp(prefix="yt-transcript-"))
     cmd = ["yt-dlp", "--skip-download", "--write-subs", "--write-auto-subs",
            "--sub-langs", lang, "--sub-format", "json3/srv3/vtt",
+           "--print-to-file", "%(title)s", str(td / "title.txt"),
            "-o", str(td / "sub")]
     if jar_path:
         cmd += ["--cookies", str(jar_path)]
     cmd.append(url)
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    title_file = td / "title.txt"
+    title = title_file.read_text(encoding="utf-8").strip() if title_file.exists() else None
     for pat in ("*.json3", "*.srv3", "*.vtt"):
         hits = sorted(td.glob(pat))
         if hits:
-            return hits[0]
+            return hits[0], title or None
     said = r.stderr + "\n" + r.stdout
     sys.exit(failure_message(classify_failure(said), lang, said))
+
+
+# ---------------------------------------------------------------- does it match the video?
+
+STOP = frozenset("the and for you your how why what this that with can does not are was were "
+                 "has have had from into about out who will just get all any our its their them "
+                 "they one new more most best very".split())
+WORD = re.compile(r"[^\W\d_]{3,}")
+
+
+def _stems(text: str) -> set:
+    """Content words cut to five letters, so "posture" meets "postures" and "minute" meets
+    "minutes"; letters of any script count, digits and short words do not."""
+    return {w[:5] for w in WORD.findall(text.lower()) if w not in STOP}
+
+
+def overlap_warning(transcript: str, title: str):
+    """A warning line when the transcript shares fewer than two of the title's content
+    words, else None. A title with fewer than two content words is not checked."""
+    words = _stems(title or "")
+    if len(words) < 2:
+        return None
+    shared = words & _stems(transcript)
+    if len(shared) >= 2:
+        return None
+    return (f"warning: the transcript shares {len(shared)} of the title's {len(words)} content "
+            f"words (title: {title!r}). A caption track can come back corrupt or "
+            "machine-translated from a misidentified language with exit 0, so read its opening "
+            "lines before capturing it. If the title and the captions are in different "
+            "languages, or the title says little about the content, this is a false alarm.")
 
 
 # ---------------------------------------------------------------- the transcript panel
@@ -402,17 +442,28 @@ def main() -> int:
     ap.add_argument("--lang", default="en", help="subtitle language (default: en)")
     ap.add_argument("--keep-timestamps", action="store_true",
                     help="prefix lines with [mm:ss] cue starts")
+    ap.add_argument("--title", help="the video's title, to check the transcript against it "
+                                    "(URL mode reads it from yt-dlp)")
     args = ap.parse_args()
     sub = args.sub or args.vtt
     if sum(bool(x) for x in (args.url, sub, args.panel)) != 1:
         ap.error("give exactly one of: a URL, --sub FILE, --panel FILE")
+    title = args.title
     if args.panel:
         text = (sys.stdin.read() if args.panel == "-"
                 else Path(args.panel).read_text(encoding="utf-8"))
-        print(clean_panel(text))
-        return 0
-    path = sub if sub else fetch_sub(args.url, args.lang)
-    print(clean_sub(path, keep_timestamps=args.keep_timestamps))
+        out = clean_panel(text)
+    else:
+        if sub:
+            path = sub
+        else:
+            path, fetched = fetch_sub(args.url, args.lang)
+            title = title or fetched
+        out = clean_sub(path, keep_timestamps=args.keep_timestamps)
+    warning = overlap_warning(out, title)
+    if warning:
+        print(warning, file=sys.stderr)
+    print(out)
     return 0
 
 
