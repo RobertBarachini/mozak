@@ -14,6 +14,15 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-09
+
+*Released as `v1.2.0`. Pulling from v1.1.0 needs nothing beyond the usual ritual: no shipped page
+has been renamed since, so `migrate` finds nothing, and `check` is the step that matters. Its
+output may grow in two ways. It lists the syntax AGENTS rule 3 bans wherever an instance's own
+notes use it, as advice to reword at its own pace (2026-11-14 below), and it reads
+`.personal-shared/follow-ups.md` once that file exists (2026-12-04 and 2026-12-05). The hook that
+raises a follow-up during a conversation is opt-in, with its settings in SETUP §2 (Smoke test).*
+
 ## 2026-12-08
 
 - **The README's images come from a spec, and its walkthrough follows the demo.**
