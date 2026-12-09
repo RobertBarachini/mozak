@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>&lt;Title that states the answer&gt;</title>
+<!--
+  Report template: the starting point for a briefing rendered from the graph.
+  Copy it to _generated/presentations/<yyyy-mm-dd>-<slug>/index.html, fill it, and delete
+  these guidance comments. The rules every render follows live in
+  pages/mozak-render-house-style.md (`python3 tools/pack.py lint <file>` checks them); this
+  file only gives them a look. Self-contained by design: no web fonts, scripts or images
+  from elsewhere, so it opens offline, prints, and survives being sent as a pack.
+  Light and dark follow the reader's system setting.
+-->
+<style>
+:root{
+  --bg:#fbfaf7;--surface:#ffffff;--ink:#1c1d21;--mut:#62656d;--faint:#8b8e96;
+  --line:#e7e5df;--soft:#f3f1ec;--accent:#4f46e5;--accent-soft:#eef0ff;
+  --good:#0f7a52;--good-soft:#e6f6ef;--warn:#9a5b00;--warn-soft:#fdf3e1;
+  --bad:#b42318;--bad-soft:#fdecea;
+  --measure:72ch;--radius:14px;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+/* Dark greys lean slightly violet on purpose: a neutral grey beside the violet accent reads green (simultaneous contrast). */
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141319;--surface:#1b1a21;--ink:#ecebf1;--mut:#a7a5b2;--faint:#83818e;
+  --line:#302e39;--soft:#222129;--accent:#9d98ff;--accent-soft:#25244a;
+  --good:#5fd3a0;--good-soft:#2a2833;--warn:#f0b35a;--warn-soft:#2a2833;
+  --bad:#ff8a80;--bad-soft:#2a2833;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 var(--sans);
+  font-feature-settings:"kern","liga";text-rendering:optimizeLegibility}
+main{max-width:calc(var(--measure) + 64px);margin:0 auto;padding:56px 32px 80px}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+
+/* Header: what this is, the answer, how settled it is */
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:0 0 14px}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.12;letter-spacing:-.022em;margin:0 0 16px;font-weight:700}
+.dek{font-size:19px;line-height:1.55;color:var(--mut);margin:0 0 22px;max-width:var(--measure)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 36px;padding:0;list-style:none}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:1;padding:7px 11px;border-radius:999px;
+  background:var(--soft);color:var(--mut);border:1px solid var(--line)}
+.chip.asof{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+
+/* The bottom line comes first, so a reader who stops there has the answer */
+.bottom-line{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:22px 26px;margin:0 0 44px;box-shadow:0 1px 2px rgba(16,17,20,.04),0 8px 24px -12px rgba(16,17,20,.10)}
+.bottom-line h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 10px;font-weight:700}
+.bottom-line p{margin:0 0 10px}.bottom-line p:last-child{margin:0}
+.bottom-line ul{margin:6px 0 0;padding-left:20px}.bottom-line li{margin:6px 0}
+
+/* Body */
+section{margin:0 0 40px}
+h2{font-size:24px;line-height:1.25;letter-spacing:-.012em;margin:0 0 14px;font-weight:700;scroll-margin-top:28px}
+h2 .n{color:var(--faint);font-weight:600;margin-right:4px;font-feature-settings:"tnum"}
+h3{font-size:18px;margin:26px 0 8px}
+p,li{max-width:var(--measure)}
+p{margin:0 0 14px}
+ul,ol{padding-left:22px;margin:0 0 14px}li{margin:6px 0}
+strong{font-weight:650}
+code{font-family:var(--mono);font-size:.86em;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+blockquote{margin:18px 0;padding:4px 0 4px 18px;border-left:3px solid var(--line);color:var(--mut)}
+
+/* Citations: every load-bearing claim names its source, as in the notes */
+.cite{font-size:.78em;font-weight:600;text-decoration:none;vertical-align:.18em;margin-left:2px;
+  color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 5px}
+
+/* How settled a claim is, the render's view of a note's status and rule 8 */
+.claim{display:inline-block;font-size:12px;font-weight:650;letter-spacing:.02em;border-radius:999px;padding:2px 9px;margin-right:2px;vertical-align:.08em}
+.claim.holds{background:var(--good-soft);color:var(--good)}
+.claim.contested{background:var(--warn-soft);color:var(--warn)}
+.claim.refuted{background:var(--bad-soft);color:var(--bad)}
+del{color:var(--faint);text-decoration-thickness:1.5px}
+
+/* Evidence table */
+.table-wrap{overflow-x:auto;margin:18px 0 22px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.45;font-feature-settings:"tnum"}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:650;background:var(--soft)}
+tr:last-child td{border-bottom:0}
+
+/* Sources and the notes this was built from */
+.sources ol{font-size:15px;line-height:1.5;color:var(--mut)}
+.sources li{margin:8px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:14px;color:var(--faint)}
+footer p{max-width:none}
+
+@media (max-width:640px){body{font-size:16px}main{padding:36px 20px 56px}.dek{font-size:17px}}
+@media print{
+  :root{--bg:#fff;--surface:#fff}
+  body{font-size:11pt}main{padding:0;max-width:none}
+  .bottom-line{box-shadow:none}
+  a{color:inherit}
+}
+</style>
+</head>
+<body>
+<main>
+
+<!-- Eyebrow: the kind of document and its date. Title: the answer, not the topic
+     ("A four-day week holds output", not "Four-day weeks"). Dek: one or two sentences
+     a reader can stop after. -->
+<p class="eyebrow">Briefing · &lt;yyyy-mm-dd&gt;</p>
+<h1>&lt;Title that states the answer&gt;</h1>
+<p class="dek">&lt;The answer in a sentence or two, with its main limit.&gt;</p>
+<ul class="meta">
+  <!-- Time-bound content is scoped (AGENTS rule 5c): the as-of chip is not optional. -->
+  <li class="chip asof">As of &lt;yyyy-mm&gt; · verify before acting</li>
+  <li class="chip">&lt;N&gt; sources</li>
+  <li class="chip">&lt;N&gt; notes</li>
+</ul>
+
+<section class="bottom-line">
+  <h2>Bottom line</h2>
+  <p>&lt;The answer, then the two or three findings it rests on.&gt;</p>
+  <ul>
+    <li>&lt;Finding, with its source.&gt;<a class="cite" href="#src-1">1</a></li>
+  </ul>
+</section>
+
+<!-- One section per question the reader would ask next. Numbered headings give the
+     annotation drawer a stable section label; keep the space after the number span, or the
+     label reads "1Heading". -->
+<section id="evidence">
+  <h2><span class="n">1</span> &lt;Section heading&gt;</h2>
+  <p>&lt;Prose. A claim's status, when it matters:&gt; <span class="claim holds">Holds</span>
+     <span class="claim contested">Contested</span> <span class="claim refuted">Refuted</span>.
+     &lt;A superseded claim stays, struck through, with what replaced it (AGENTS rule 8):&gt;
+     <del>&lt;old claim&gt;</del></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>&lt;Column&gt;</th><th>&lt;Column&gt;</th></tr></thead>
+      <tbody><tr><td>&lt;Cell&gt;</td><td>&lt;Cell&gt;</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Sources: one entry per capture the claims cite. Outbound links open in a new tab with
+     rel="noopener noreferrer" (house style). -->
+<section class="sources" id="sources">
+  <h2>Sources</h2>
+  <ol>
+    <li id="src-1">&lt;Author, title, year.&gt; <a href="https://example.org/" target="_blank" rel="noopener noreferrer">&lt;Where it is&gt;</a></li>
+  </ol>
+</section>
+
+<!-- The notes this was built from (a render is never an insight's only home). A link with
+     data-note opens the note beside the report when it is served by tools/annotate.py. -->
+<footer>
+  <p>Built &lt;yyyy-mm-dd&gt; from the notes <a data-note="&lt;stem&gt;" href="../../../pages/&lt;stem&gt;.md">&lt;Note title&gt;</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

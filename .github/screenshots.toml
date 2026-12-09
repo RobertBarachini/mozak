@@ -1,0 +1,52 @@
+# The README's images, retaken from the repo root with one command:
+#
+#   uv run tools/recipes/screenshot.py .github/screenshots.toml
+#
+# Every shot shows the demo in .github/demo/ (its README says what it is), served the way a
+# reader would serve it, and comes in light and dark. Look at each image before committing it:
+# no check reads pixels. The spec format is in tools/recipes/screenshot.py.
+
+[defaults]
+viewport = [1280, 800]
+scale = 2
+scheme = ["light", "dark"]
+
+# The first screen: a note opened from an answer, beside the thread that cites it.
+[[shot]]
+name = "mozak-hero"
+page = ".github/demo/2026-12-08-four-day-week/index.html"
+serve = "annotate"
+root = ".github/demo"
+steps = [
+  { click = ".mzk-card[data-id='a1'] .agent a.mzk-wl" },
+  { wait = "#mzk-view-body h1" },
+]
+
+# The briefing on its own, as the render leaves the agent.
+[[shot]]
+name = "mozak-briefing"
+page = ".github/demo/2026-12-08-four-day-week/index.html"
+
+# The briefing with the drawer open: highlighted passages and their answered threads.
+[[shot]]
+name = "mozak-drawer"
+page = ".github/demo/2026-12-08-four-day-week/index.html"
+serve = "annotate"
+root = ".github/demo"
+steps = [
+  { wait = ".mzk-card" },
+  { scroll = "#trials", frame = "#mzk-report" },
+]
+
+# A claim proven wrong, kept in its note and struck through, beside the question that asked.
+[[shot]]
+name = "mozak-struck-claim"
+page = ".github/demo/2026-12-08-four-day-week/index.html"
+serve = "annotate"
+root = ".github/demo"
+steps = [
+  { click = ".mzk-card[data-id='a1'] .agent a.mzk-wl" },
+  { wait = "#mzk-view-body h1" },
+  { scroll = "#mzk-view-body del" },
+  { scroll = ".mzk-card[data-id='a2']" },
+]

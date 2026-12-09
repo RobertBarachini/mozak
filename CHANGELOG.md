@@ -16,6 +16,47 @@ Newest first.
 
 ## 2026-12-08
 
+- **The README's images come from a spec, and its walkthrough follows the demo.**
+  `.github/screenshots.toml` takes four views of `.github/demo/` (the hero, the briefing, the
+  drawer, a struck claim), each in light and dark, with one command, and the README shows the
+  one that matches the reader's GitHub theme. The three hand-taken images they replace are
+  removed. The walkthrough, written in 2026-07 around a private instance's investing run, now
+  follows the demo, whose files ship with the template, so a reader can open what the images
+  show; the financial-advice disclaimer goes with it. Highlights gain follow-ups, Orientation
+  points at the demo, and a tip after the hand-off says to just ask the agent. Two small
+  layout fixes the shots exposed: an annotation card scrolled into view clears the drawer's
+  sticky search box, and report headings keep a margin when scrolled to. The ROADMAP row for
+  the README refresh leaves, landed.
+- **The annotation overlay redrawn, a report template, and a demo to show both.** The README's
+  images are to be retaken from a spec, and they were worth retaking only once the pages in
+  them looked finished.
+  - **Overlay:** one palette for light and dark, a slimmer top bar with a pill count, cards
+    that label each turn "You" or "Agent", and a softer highlight. In dark mode the greys
+    lean slightly violet and highlights turn indigo: side-by-side renders showed that neutral
+    greys beside the violet accent read green, and yellow over near-black reads olive. Status
+    chips and claim pills sit on grey, with only their text coloured. A theme picker, so a
+    reader could choose another palette, was weighed and deferred to ROADMAP.md. The note viewer sets text
+    at a reading width in pixels, so the heading lines up with the body; a width in `ch` is
+    relative to each element's font size and left the larger heading out of line.
+  - **Note viewer fixes:** a bullet wrapped over several source lines reads as one item, in
+    notes and in answers, and `~~struck~~` text renders struck, as rule 8 keeps a superseded
+    claim.
+  - **`templates/report.html`:** a self-contained briefing template (eyebrow, headline, dek,
+    an as-of chip, a bottom-line box, numbered sections, cited claims with holds, contested
+    or refuted pills, a table, sources, print styles), readable in light and dark. A report
+    link carrying `data-note="<stem>"` now opens that note beside the report in the overlay,
+    as wikilinks in answers already did. `AGENTS.md`'s `templates/` row says the folder
+    serves renders too; the house-style page describes the template.
+  - **Screenshot spec key `root`:** the folder `annotate.py` treats as the repo, so a shot can
+    serve a page from a smaller tree than the whole repo. It needs `serve`, and stays inside
+    the repo and out of `.private/`.
+  - **`.github/demo/`:** a small repo on whether a four-day week raises output: 9 captures, 6
+    notes and a hub, a briefing, and three answered annotation threads. It was researched in a
+    throwaway instance born from this template, through the consent-gated web acquisition,
+    then copied here. Its claims are dated 2026-12. `graph.py` reads only the top-level
+    folders, so the demo stays out of every graph, and `graph.py --root .github/demo check`
+    checks its own links.
+  - **Tests:** the spec tests cover `root` (valid, without `serve`, under `.private/`).
 - **A screenshot recipe, `tools/recipes/screenshot.py`, so images are retaken rather than
   hand-made.** The README's screenshots were taken by hand in 2026-07, and nothing recorded the
   window, the open drawer or the scroll position behind them. A TOML spec now holds each shot:

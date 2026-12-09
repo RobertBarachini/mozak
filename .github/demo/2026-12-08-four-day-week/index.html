@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A four-day week has held output, not raised it</title>
+<style>
+:root{
+  --bg:#fbfaf7;--surface:#ffffff;--ink:#1c1d21;--mut:#62656d;--faint:#8b8e96;
+  --line:#e7e5df;--soft:#f3f1ec;--accent:#4f46e5;--accent-soft:#eef0ff;
+  --good:#0f7a52;--good-soft:#e6f6ef;--warn:#9a5b00;--warn-soft:#fdf3e1;
+  --bad:#b42318;--bad-soft:#fdecea;
+  --measure:72ch;--radius:14px;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+/* Dark greys lean slightly violet on purpose: a neutral grey beside the violet accent reads green (simultaneous contrast). */
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141319;--surface:#1b1a21;--ink:#ecebf1;--mut:#a7a5b2;--faint:#83818e;
+  --line:#302e39;--soft:#222129;--accent:#9d98ff;--accent-soft:#25244a;
+  --good:#5fd3a0;--good-soft:#2a2833;--warn:#f0b35a;--warn-soft:#2a2833;
+  --bad:#ff8a80;--bad-soft:#2a2833;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 var(--sans);
+  font-feature-settings:"kern","liga";text-rendering:optimizeLegibility}
+main{max-width:calc(var(--measure) + 64px);margin:0 auto;padding:56px 32px 80px}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+
+/* Header: what this is, the answer, how settled it is */
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:0 0 14px}
+h1{font-size:clamp(30px,4.4vw,42px);line-height:1.12;letter-spacing:-.022em;margin:0 0 16px;font-weight:700}
+.dek{font-size:19px;line-height:1.55;color:var(--mut);margin:0 0 22px;max-width:var(--measure)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 36px;padding:0;list-style:none}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:1;padding:7px 11px;border-radius:999px;
+  background:var(--soft);color:var(--mut);border:1px solid var(--line)}
+.chip.asof{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+
+/* The bottom line comes first, so a reader who stops there has the answer */
+.bottom-line{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:22px 26px;margin:0 0 44px;box-shadow:0 1px 2px rgba(16,17,20,.04),0 8px 24px -12px rgba(16,17,20,.10)}
+.bottom-line h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 10px;font-weight:700}
+.bottom-line p{margin:0 0 10px}.bottom-line p:last-child{margin:0}
+.bottom-line ul{margin:6px 0 0;padding-left:20px}.bottom-line li{margin:6px 0}
+
+/* Body */
+section{margin:0 0 40px}
+h2{font-size:24px;line-height:1.25;letter-spacing:-.012em;margin:0 0 14px;font-weight:700;scroll-margin-top:28px}
+h2 .n{color:var(--faint);font-weight:600;margin-right:4px;font-feature-settings:"tnum"}
+h3{font-size:18px;margin:26px 0 8px}
+p,li{max-width:var(--measure)}
+p{margin:0 0 14px}
+ul,ol{padding-left:22px;margin:0 0 14px}li{margin:6px 0}
+strong{font-weight:650}
+code{font-family:var(--mono);font-size:.86em;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+blockquote{margin:18px 0;padding:4px 0 4px 18px;border-left:3px solid var(--line);color:var(--mut)}
+
+/* Citations: every load-bearing claim names its source, as in the notes */
+.cite{font-size:.78em;font-weight:600;text-decoration:none;vertical-align:.18em;margin-left:2px;
+  color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:1px 5px}
+
+/* How settled a claim is, the render's view of a note's status and rule 8 */
+.claim{display:inline-block;font-size:12px;font-weight:650;letter-spacing:.02em;border-radius:999px;padding:2px 9px;margin-right:2px;vertical-align:.08em}
+.claim.holds{background:var(--good-soft);color:var(--good)}
+.claim.contested{background:var(--warn-soft);color:var(--warn)}
+.claim.refuted{background:var(--bad-soft);color:var(--bad)}
+del{color:var(--faint);text-decoration-thickness:1.5px}
+
+/* Evidence table */
+.table-wrap{overflow-x:auto;margin:18px 0 22px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.45;font-feature-settings:"tnum"}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:650;background:var(--soft)}
+tr:last-child td{border-bottom:0}
+
+/* Sources and the notes this was built from */
+.sources ol{font-size:15px;line-height:1.5;color:var(--mut)}
+.sources li{margin:8px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:14px;color:var(--faint)}
+footer p{max-width:none}
+
+@media (max-width:640px){body{font-size:16px}main{padding:36px 20px 56px}.dek{font-size:17px}}
+@media print{
+  :root{--bg:#fff;--surface:#fff}
+  body{font-size:11pt}main{padding:0;max-width:none}
+  .bottom-line{box-shadow:none}
+  a{color:inherit}
+}
+</style>
+</head>
+<body>
+<main>
+
+<p class="eyebrow">Briefing · 2026-12-08 · Work</p>
+<h1>A four-day week has held output, not raised it</h1>
+<p class="dek">Firms that tried it kept about the same revenue with about four fewer hours a week. That makes each hour more productive, but no trial has shown more output, and none was designed to.</p>
+<ul class="meta">
+  <li class="chip asof">As of 2026-12 · verify before acting</li>
+  <li class="chip">9 sources</li>
+  <li class="chip">6 notes</li>
+</ul>
+
+<section class="bottom-line">
+  <h2>Bottom line</h2>
+  <p>The evidence says a four-day week can keep output steady with fewer hours. It does not say output rises.</p>
+  <ul>
+    <li>In the UK pilot, revenue rose 1.4% while hours fell from 38 to 34 a week.<a class="cite" href="#src-1">1</a></li>
+    <li>In the German pilot, revenue and profit showed no significant change.<a class="cite" href="#src-2">2</a></li>
+    <li>The famous 40% figure was withdrawn by the company that published it.<a class="cite" href="#src-3">3</a></li>
+  </ul>
+</section>
+
+<section id="trials">
+  <h2><span class="n">1</span> What the trials measured</h2>
+  <p>Revenue is the closest thing to output that any trial reported. Where "productivity" appears, it is a rating given by the firms or their staff.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Trial</th><th>Hours a week</th><th>Output measure</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>UK, 2022, 61 companies<a class="cite" href="#src-1">1</a></td><td>38 to 34</td><td>Revenue, 23 firms</td><td>+1.4% start to end; +35% against an earlier period, untested</td></tr>
+        <tr><td>Germany, 2024, 41 organisations<a class="cite" href="#src-2">2</a></td><td>3.95 fewer</td><td>Revenue and profit, 12 firms</td><td>No significant change</td></tr>
+        <tr><td>Iceland, 2015 to 2019, 2,500 staff<a class="cite" href="#src-5">5</a></td><td>40 to 35 or 36</td><td>Service indicators</td><td>Held or improved in most workplaces</td></tr>
+        <tr><td>Six countries, 2022 to 2024, 141 organisations<a class="cite" href="#src-4">4</a></td><td>39 to 34</td><td>None: a well-being study</td><td>Self-rated work ability up</td></tr>
+        <tr><td>Utah, 2008, state staff<a class="cite" href="#src-6">6</a></td><td>40, in four days</td><td>Productivity</td><td>Could not be measured</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><span class="claim holds">Holds</span> Output held while hours fell, in the trials that measured it.<a class="cite" href="#src-1">1</a><a class="cite" href="#src-2">2</a></p>
+  <p><span class="claim contested">Unshown</span> A four-day week raises output. No trial has measured it against a control group.</p>
+  <p><span class="claim refuted">Withdrawn</span> <del>Microsoft Japan's four-day week raised productivity by 40%.</del> The figure was sales per employee for one month, and Microsoft Japan withdrew it as a trial result eight days after publishing it.<a class="cite" href="#src-3">3</a></p>
+</section>
+
+<section id="limits">
+  <h2><span class="n">2</span> Why the trials cannot settle it</h2>
+  <p>Firms choose to take part, and the authors of the largest study say their findings "likely overestimate the true effect".<a class="cite" href="#src-4">4</a> Productivity is rated by people who want the policy kept: Utah's auditors suspected some staff answered positively "to ensure the continuation of that benefit".<a class="cite" href="#src-6">6</a> The UK company analysis had no outside control group, and its organiser co-wrote the evaluation.<a class="cite" href="#src-1">1</a></p>
+  <p>The trials also change how work is done, not only how long it takes. Organisations reorganised before the 2025 study's trials began, and German staff worked at a faster pace with no significant change in workload.<a class="cite" href="#src-4">4</a><a class="cite" href="#src-2">2</a> Any output held cannot be credited to the shorter week alone.</p>
+</section>
+
+<section id="hours">
+  <h2><span class="n">3</span> What research on hours predicts</h2>
+  <p>Studies that measure output directly find it moves almost in proportion to hours at normal week lengths. In British munitions factories, output tracked hours below 49 a week.<a class="cite" href="#src-7">7</a> In a Dutch call centre, 1% more hours gave 0.9% more calls answered.<a class="cite" href="#src-8">8</a></p>
+  <p>By that measure, keeping revenue flat with 10% fewer hours beats the prediction. The reorganisation that comes with the trials is the likeliest reason, and a five-day firm could make most of the same changes.</p>
+</section>
+
+<section id="policies">
+  <h2><span class="n">4</span> Two policies under one name</h2>
+  <p>"Four-day week" means either fewer hours at the same pay, as in the UK and German pilots, or the same 40 hours in four longer days, as in Utah, where the expected $3 million a year of utility savings came to $502,000.<a class="cite" href="#src-1">1</a><a class="cite" href="#src-2">2</a><a class="cite" href="#src-6">6</a> Iceland's trials, often cited as a four-day week, cut hours without fixing the number of days.<a class="cite" href="#src-5">5</a></p>
+</section>
+
+<section id="next">
+  <h2><span class="n">5</span> What would settle it</h2>
+  <p>A randomised trial that measures output from company records and runs longer than six months. The 2025 study's authors call for one,<a class="cite" href="#src-4">4</a> and a 2023 review of 31 academic studies found the effect on productivity "inconclusive".<a class="cite" href="#src-9">9</a></p>
+</section>
+
+<section class="sources" id="sources">
+  <h2>Sources</h2>
+  <ol>
+    <li id="src-1">Autonomy, Boston College, University of Cambridge and others, <em>The results are in: the UK's four-day week pilot</em>, 2023. <a href="https://autonomy.work/wp-content/uploads/2023/02/The-results-are-in-The-UKs-four-day-week-pilot.pdf" target="_blank" rel="noopener noreferrer">Report (PDF)</a></li>
+    <li id="src-2">Backmann and others, University of Münster, evaluation of the four-day week pilot in Germany, 2024. <a href="https://help.4dayweek.com/hubfs/Germany_4DW_Report.pdf" target="_blank" rel="noopener noreferrer">Report (PDF)</a></li>
+    <li id="src-3">Microsoft Japan, Work-Life Choice Challenge 2019 results, with its notice of 2019-11-08 (in Japanese). <a href="https://news.microsoft.com/ja-jp/2019/10/31/191031-published-the-results-of-measuring-the-effectiveness-of-our-work-life-choice-challenge-summer-2019/" target="_blank" rel="noopener noreferrer">Press release</a></li>
+    <li id="src-4">Fan, Schor, Kelly and Gu, "Work time reduction via a 4-day workweek finds improvements in workers' well-being", <em>Nature Human Behaviour</em>, 2025. <a href="https://doi.org/10.1038/s41562-025-02259-6" target="_blank" rel="noopener noreferrer">doi:10.1038/s41562-025-02259-6</a></li>
+    <li id="src-5">Haraldsson and Kellam, <em>Going public: Iceland's journey to a shorter working week</em>, Alda and Autonomy, 2021. <a href="https://autonomy.work/wp-content/uploads/2021/06/ICELAND_4DW.pdf" target="_blank" rel="noopener noreferrer">Report (PDF)</a></li>
+    <li id="src-6">Utah Legislative Auditor General, <em>A performance audit of the Working 4 Utah initiative</em>, 2010. <a href="https://le.utah.gov/audit/10_10arpt.pdf" target="_blank" rel="noopener noreferrer">Audit (PDF)</a></li>
+    <li id="src-7">Pencavel, "The productivity of working hours", <em>The Economic Journal</em>, 2014. <a href="https://doi.org/10.1111/ecoj.12166" target="_blank" rel="noopener noreferrer">doi:10.1111/ecoj.12166</a></li>
+    <li id="src-8">Collewet and Sauermann, "Working hours and productivity", <em>Labour Economics</em>, 2017. <a href="https://doi.org/10.1016/j.labeco.2017.03.006" target="_blank" rel="noopener noreferrer">doi:10.1016/j.labeco.2017.03.006</a></li>
+    <li id="src-9">Campbell, "The four-day work week: a chronological, systematic review of the academic literature", <em>Management Review Quarterly</em>, 2023. <a href="https://doi.org/10.1007/s11301-023-00347-3" target="_blank" rel="noopener noreferrer">doi:10.1007/s11301-023-00347-3</a></li>
+  </ol>
+</section>
+
+<footer>
+  <p>Built 2026-12-08 from the notes <a data-note="four-day-week-and-output" href="../pages/four-day-week-and-output.md">A four-day week has held output, not raised it</a>, <a data-note="four-day-week-trials-select-and-grade-themselves" href="../pages/four-day-week-trials-select-and-grade-themselves.md">Trials select and grade themselves</a>, <a data-note="four-day-week-trials-bundle-a-reorganisation" href="../pages/four-day-week-trials-bundle-a-reorganisation.md">Trials bundle a reorganisation</a>, <a data-note="output-per-hour-rises-most-when-long-weeks-are-cut" href="../pages/output-per-hour-rises-most-when-long-weeks-are-cut.md">Output per hour rises most when long weeks are cut</a>, <a data-note="four-day-week-names-two-policies" href="../pages/four-day-week-names-two-policies.md">Two policies under one name</a> and <a data-note="microsoft-japan-40-percent-figure-is-not-a-trial-result" href="../pages/microsoft-japan-40-percent-figure-is-not-a-trial-result.md">Microsoft Japan's 40% figure</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

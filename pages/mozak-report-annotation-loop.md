@@ -5,7 +5,7 @@ type: note
 domain: [meta]
 tags: [workflow]
 created: 2026-07-13
-updated: 2026-12-07
+updated: 2026-12-08
 status: growing
 ---
 
@@ -27,8 +27,10 @@ an injected overlay: select text, write a prompt, and each annotation is saved t
 serves (why that matters is below). The served page **live-refreshes** (it polls the
 file's mtime), so as an agent drains, the reader watches statuses flip to `[answered]`
 and answers land in place — no manual reload; a re-render reloads the embedded report and
-re-anchors. Flags and endpoints live in the tool's own module docstring, not restated
-here (AGENTS rule 9).
+re-anchors. Notes open beside the report, in the same pane: a wikilink in an agent's answer
+does it, and so does a report link carrying `data-note="<stem>"`, which the report template
+(`templates/report.html`) uses for the notes a render was built from. Flags and endpoints live
+in the tool's own module docstring, not restated here (AGENTS rule 9).
 
 ## The annotations file (the durable contract)
 

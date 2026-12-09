@@ -36,11 +36,15 @@ Logseq, or any editor, and maintained by any agent.*
 
 <div align="center">
 
-<img src=".github/mozak-live-presentation-markdown-aio.png" alt="A note from a real instance, rendered with its wikilinks, beside the agent's answers that point back into the graph" width="860">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/mozak-hero-dark.png">
+<img src=".github/mozak-hero-light.png" alt="A note titled 'A four-day week has held output, not raised it', opened beside the annotation thread whose answer links to it" width="860">
+</picture>
 
-<em>A note from a real instance, opened from an answer beside it: every underlined link is
-another note, and each answer names the notes it came from. A dated sample (2026-07), not
-advice; the walkthrough below says more.</em>
+<em>A note opened from the agent's answer beside it: every underlined link is another note or
+a source capture. From the demo that ships with the template, a briefing on whether a four-day
+week raises output, as of 2026-12; <a href="#-one-loop-end-to-end">the walkthrough</a> opens it
+with one command.</em>
 
 </div>
 
@@ -79,6 +83,18 @@ you a few questions it will never answer for you, and says **Ready**. About two 
 ask it for the tour, which shows one area at a time with something to try in each, or start
 from [what people ask it](#-what-people-ask-it), the openers one instance started with.
 
+> [!TIP]
+> **Not sure what to do, or how?** Ask your agent, in your own words. For example:
+>
+> - *"What can I do with this?"*
+> - *"How do I add this article?"*
+> - *"How do I turn what we found into a presentation?"*
+> - *"How do I ask follow-up questions about it, and will you answer them on your own?"*
+> - *"Why did you link these two notes?"*
+>
+> It reads the repo's rules at the start of every session and knows where each feature is
+> documented, so you never need to learn a command first.
+
 No agent that can run commands yet? Do the first step yourself,
 `git clone https://github.com/RobertBarachini/mozak.git mybrain`, then open the folder in one
 that can, and paste the block. Clone rather than pressing GitHub's *"Use this template"*
@@ -97,6 +113,8 @@ ancestry the [SYNC.md](SYNC.md) pull ritual depends on ([SETUP.md](SETUP.md) §1
   they need and install only when you want them.
 - **Any viewer.** Plain Markdown with wikilinks, readable in Obsidian, Logseq, VS Code, or plain
   `grep`. Backlinks are derived, never stored.
+- **Loose ends that come back.** Ask it to pick something up after a date, or the next time a
+  topic comes up; the check at the start or close of a session brings it back once.
 - **Private by design.** A private folder the agent never reads without your say-so, a personal
   one git never tracks, and nothing published without your explicit approval.
 - **Research you can talk back to and hand on.** Briefings you annotate in the browser while
@@ -156,6 +174,7 @@ yours; `python3 tools/bootstrap.py` walks the same steps as a checklist.
 | 🤖 Agents | [AGENTS.md](AGENTS.md), the constitution (Claude Code loads it via [CLAUDE.md](CLAUDE.md)) |
 | ✨ Everything it does | [FEATURES.md](FEATURES.md), each feature linked to the rule or tool that defines it |
 | 🗺️ A guided tour | ask your agent for the tour: [TOUR.md](TOUR.md) is its script, one area at a time |
+| 🔬 A worked example | [.github/demo/](.github/demo/), a small research repo with its briefing and answered threads: the one the images show |
 | 🔧 Ops | [SETUP.md](SETUP.md) · [SYNC.md](SYNC.md) · [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) |
 | 🤔 Why it's shaped this way | the meta pages: design rationale, lineage, research flow |
 
@@ -166,96 +185,101 @@ yours; `python3 tools/bootstrap.py` walks the same steps as a checklist.
 
 ## 🔬 One loop, end to end
 
-What a working session actually looks like. This is a real trace from a private instance (its
-first content domain, EU retail investing), generalised per the [privacy boundary](SYNC.md).
-Each step links to the page that owns the convention; this section shows, the meta pages
-define.
+What a working session looks like, shown on the demo in [.github/demo/](.github/demo/). It was
+researched on 2026-12-08 in a throwaway instance cloned from this template, the way any instance
+researches, then copied here, so the files behind every image ship with the template. Each step
+links to the page that owns the convention; this section shows, the meta pages define.
 
-> **The prompt:** *"Research personal investing strategies for individuals in the EU: capture
-> your sources, distil what matters into the graph, and render me a briefing I can talk back
-> to."*
+> **The question:** *Does a four-day week raise output?*
 
-1. **Scope by stakes.** Before any search, the question is tiered per the
-   [search gates](pages/mozak-search-gates.md). This one gates a real financial decision, so
-   it is tier 3 (commitment): full-landscape breadth, with adversarial verification mandatory.
-2. **Gather → capture.** A five-angle sweep (regulation, fund mechanics, local tax, brokers,
-   strategy) lands as five `sources/` captures with provenance frontmatter, 64 claims
-   extracted, per the
+1. **Gather → capture.** Nine sources land as `sources/` captures with provenance frontmatter
+   and locators: the UK, German and Icelandic trial reports, a 141-organisation study, a
+   state audit, a systematic review, two economics papers on working hours, and the press
+   release behind the most quoted figure, per the
    [ingestion workflow](AGENTS.md#ingestion-workflow-two-pass--never-skip-the-raw-layer).
-3. **Adversarial verification.** Every load-bearing claim is independently verified (78
-   verdicts); the highest-stakes angle gets **three lenses per claim**: the exact statutory
-   figure, a recency and reform check, and active refutation.
-4. **A 2-vs-1 split.** On the single most decision-relevant figure, the lenses disagree.
-   Majority vote would be the wrong move: per
-   [claim-level provenance](pages/mozak-claim-level-provenance.md) the split triggers an
-   adversarial search of *both* sides against primary sources. The dissent is refuted, and
-   preserved in the note as negative knowledge so it is never re-litigated.
-5. **Distil → link.** Claims passing the
-   [admission test](pages/mozak-store-the-delta.md) become 25 atomic notes plus a domain MOC,
-   every wikilink stating *why* it exists; the search stops on a recorded
-   [convergence gate](pages/mozak-search-gates.md), not on exhaustion, and `graph.py check`
-   exits 0.
-6. **Synthesise outward.** An HTML briefing is rendered to `_generated/presentations/`,
-   disposable by contract ([research flow](pages/mozak-research-flow.md)): every insight in it
-   lives in `pages/` first, and a render stays local. Publishing is a separate, explicitly
-   authorised act (AGENTS rule 10).
-7. **Re-prompt the render.** `python3 tools/annotate.py <report>` serves the briefing with an
-   [annotation overlay](pages/mozak-report-annotation-loop.md): highlight a passage, attach a
-   prompt, and an event-driven watcher wakes the agent, which drains the queue. Answers appear
-   in the open page live, and wikilinks in answers open the underlying notes in place.
-8. **Close the loop.** Of 14 annotations (18 threaded exchanges), most were answered by
-   pointing at notes the graph already held, which is the diagnostic win: no gaps. The two that
-   carried a genuine delta were web-verified and distilled back (one new note, one amended),
-   their statuses flipping `answered → distilled`. Then a journal entry, a final `check`, and a
+2. **Trace the famous number.** Microsoft Japan's 40% is followed back to its source: one month
+   of sales per employee, which the company withdrew as a trial result eight days after
+   publishing it. Per [claim-level provenance](pages/mozak-claim-level-provenance.md), the
+   claim stays in the note, struck through with the date and the evidence, so it is never
+   argued again.
+3. **Distil → link.** Six notes and a hub. The main note's title states the best current
+   understanding, *"A four-day week has held output, not raised it"*, and every wikilink says
+   why it is there. Only what passes the [admission test](pages/mozak-store-the-delta.md)
+   becomes a note, and `graph.py check` exits 0.
+4. **Render.** A briefing from [templates/report.html](templates/report.html): a bottom line,
+   numbered sections, cited claims, the key ones marked as holding, unshown or withdrawn, and an
+   as-of chip. It is written to `_generated/presentations/`, local and disposable
+   ([research flow](pages/mozak-research-flow.md)): every insight in it lives in `pages/`
+   first, and publishing is a separate, explicitly authorised act (AGENTS rule 10).
+5. **Talk back to it.** `python3 tools/annotate.py <report>` serves the briefing with an
+   [annotation overlay](pages/mozak-report-annotation-loop.md): highlight a passage, ask about
+   it, and the agent's answer appears in the open page. The render is plain, self-contained
+   HTML, so this works in any browser, an editor's built-in one included.
+6. **Close the loop.** All three questions asked of the demo were answered by pointing at notes
+   the graph already held, which is the diagnostic win: no gaps, nothing new to distil. An
+   answer that carries something new is verified and distilled back, and its thread moves from
+   `answered` to `distilled`. A session ends with a journal entry, a final `check` and a
    drafted commit; the human reviews and commits.
+
+Open the demo yourself, from a clone, with nothing installed:
+
+```bash
+python3 tools/annotate.py --root .github/demo serve .github/demo/2026-12-08-four-day-week/index.html
+```
 
 <div align="center">
 
-<img src=".github/mozak-live-presentation-main.png" alt="The rendered briefing served by tools/annotate.py with the annotation drawer open: highlighted passages carry threaded prompts and answers">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/mozak-briefing-dark.png">
+<img src=".github/mozak-briefing-light.png" alt="The rendered briefing: a headline, an as-of chip, a bottom-line box with three cited points, and the first numbered section">
+</picture>
 
-<em>The briefing, served by <code>tools/annotate.py</code> with the annotation
-drawer open: highlighted passages carry threaded prompts, and status chips
-(<code>pending → answered → distilled</code>) flip live as the agent drains the
-queue.</em>
-
-<br><br>
-
-<img src=".github/mozak-live-presentation-vscode.png" alt="The same render inside VS Code's built-in browser, with the whole loop in the editor">
-
-<em>All-in-one in the editor: the render is plain self-contained HTML, so the whole loop
-(read, highlight, prompt, watch answers land) runs in VS Code's built-in browser, or anything
-that can display basic HTML, right next to the agent draining it.</em>
+<em>The briefing as the render leaves the agent: a bottom line first, each point cited, and an
+as-of chip that says when it was true.</em>
 
 <br><br>
 
-<img src=".github/mozak-live-presentation-markdown-aio.png" alt="A wikilinked note opened rendered in-pane over the report, with ← Report / ← Back navigation and the annotation drawer alongside">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/mozak-drawer-dark.png">
+<img src=".github/mozak-drawer-light.png" alt="The briefing served by tools/annotate.py with the annotation drawer open: highlighted passages beside their answered threads">
+</picture>
 
-<em>Answers link back into the graph: click a referenced note and it opens rendered in-pane
-(with <code>← Report</code> / <code>← Back</code> navigation and a raw view), its own wikilinks
-drill deeper, and any external link opens in a new tab, ready to investigate, while the
-annotation thread stays alongside the whole time.</em>
+<em>Served by <code>tools/annotate.py</code> with the drawer open: highlighted passages carry
+their questions and answers, and status chips (<code>pending → answered → distilled</code>)
+change live as the agent works through the queue.</em>
+
+<br><br>
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/mozak-struck-claim-dark.png">
+<img src=".github/mozak-struck-claim-light.png" alt="A note opened in the overlay, its 'Claims struck' section showing the 40% claim struck through with the date and the refuting note, beside the thread that asked where the figure came from">
+</picture>
+
+<em>A claim proven wrong stays in its note, struck through with the date and the note that
+refutes it. Click a linked note and it opens rendered in place, with <code>← Report</code>,
+<code>← Back</code> and a raw view, while the thread stays alongside.</em>
 
 </div>
 
 > [!NOTE]
-> The screenshots show a **dated sample from a real run** (rendered 2026-07; note the *"as of
-> 2026-07 · verify before acting"* chip), included to illustrate the method, **not as financial
-> advice**. Amounts are illustrative round numbers. The graph scopes such claims as time-bound
-> and corrects them in place when the world moves (rule 8). These pixels won't be, so trust the
-> method and verify the facts.
+> The demo is dated: it states what the evidence said as of 2026-12 (note the *"As of 2026-12 ·
+> verify before acting"* chip). It shows the method and is not advice about working hours. The
+> notes would be corrected in place if the evidence moved (rule 8); the images are retaken from
+> the same files with one command, from [.github/screenshots.toml](.github/screenshots.toml).
 
 <details>
-<summary><strong>A representative exchange from the annotation thread</strong></summary>
+<summary><strong>One exchange from the demo's threads</strong></summary>
 
-> **Prompt:** what is UCITS
+> **Prompt:** Is the 35% wrong, then? It's the number I keep seeing quoted.
 >
-> **Agent:** UCITS = *Undertakings for Collective Investment in Transferable Securities*: a
-> fund authorised in one EU/EEA state whose authorisation "passports" across the whole single
-> market. The graph already answers this, so it pointed at the existing wrapper note; nothing
-> new to distil.
+> **Agent:** Not wrong, but it answers a different question. It compares revenue during the
+> trial with an earlier six-month period, across 24 of the 61 companies, and the report gives
+> no test of whether the rise is more than noise. Measured from the start of the trial to its
+> end, revenue rose 1.4%. Neither figure is output per hour. The detail is in
+> [four-day-week-and-output](.github/demo/pages/four-day-week-and-output.md).
 
-Most exchanges end exactly like this: the right outcome is usually a pointer into the graph,
-not a new note. That is [store the delta](pages/mozak-store-the-delta.md) working as intended.
+Most exchanges end like this: the right outcome is usually a pointer into the graph, not a new
+note. That is [store the delta](pages/mozak-store-the-delta.md) working as intended.
 
 </details>
 

@@ -5,7 +5,7 @@ type: note
 domain: [meta]
 tags: [workflow]
 created: 2026-12-06
-updated: 2026-12-07
+updated: 2026-12-08
 status: seed
 ---
 
@@ -47,6 +47,16 @@ attribute is what makes the intent reviewable.
 **In-page and relative links must not open a new tab.** A contents link to `#section-4`, or a
 link to a sibling file, spawning a tab is a defect, not compliance. The rule covers outbound
 schemes only, and the linter enforces exactly that scope.
+
+## The report template
+
+`templates/report.html` gives these rules a look, so briefings stop being styled from scratch:
+the answer first (a title that states it, a dek, a bottom-line box), an as-of chip that scopes
+time-bound claims (AGENTS rule 5c), citations beside the claims they carry (rule 8), status
+pills for claims that hold, are contested or were refuted, and the notes the render was built
+from in its footer. It is self-contained (system fonts, no scripts, nothing fetched), follows the
+reader's light or dark setting, and prints. The template is a starting point, not a rule: a
+render may look otherwise and still pass, because the rules above are what `lint` checks.
 
 ## Why a linter rather than a habit
 

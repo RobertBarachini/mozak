@@ -16,7 +16,8 @@ size, the open drawer or the scroll position that made it. The spec keeps all of
 after a redesign one command takes every image again.
 
 The spec is TOML. Every key but `name` and `page` (or `url`) is optional, and `[defaults]`
-sets any of `viewport`, `scale`, `scheme`, `locale`, `full_page` and `serve` for every shot:
+sets any of `viewport`, `scale`, `scheme`, `locale`, `full_page`, `serve` and `root` for every
+shot:
 
     [defaults]
     viewport = [1280, 640]     # CSS pixels
@@ -40,7 +41,9 @@ A step is one action: `click`, `hover`, `wait` (until visible), `scroll` (into v
 iframe a step acts in. `page` is a file in this repo, never under `.private/`; `url` is a
 page something on this machine already serves (loopback only). `serve = "annotate"` starts
 tools/annotate.py for the page, which creates an empty `annotations.md` beside it if there
-is none, as serving always does. A list `scheme` writes `<name>-light.png` and
+is none, as serving always does; `root` names the folder it treats as the repo, whose
+`pages/` the note viewer opens (default: this repo; the README's demo is a small repo of its
+own under `.github/demo/`). A list `scheme` writes `<name>-light.png` and
 `<name>-dark.png`. `locale` defaults to en-GB, the time zone is UTC, motion is reduced and
 animations are stopped, so a retake differs only where the page did.
 
@@ -94,12 +97,12 @@ NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SCHEMES = ("light", "dark")
 SERVERS = ("annotate",)
 ACTIONS = ("click", "hover", "wait", "scroll", "fill", "press")
-SHOT_KEYS = {"name", "page", "url", "serve", "viewport", "scale", "scheme", "locale",
+SHOT_KEYS = {"name", "page", "url", "serve", "root", "viewport", "scale", "scheme", "locale",
              "steps", "clip", "full_page"}
-DEFAULT_KEYS = {"viewport", "scale", "scheme", "locale", "full_page", "serve"}
+DEFAULT_KEYS = {"viewport", "scale", "scheme", "locale", "full_page", "serve", "root"}
 DEFAULTS = {"viewport": [1280, 640], "scale": 2, "scheme": "light", "locale": "en-GB",
-            "full_page": False, "serve": None, "page": None, "url": None, "steps": [],
-            "clip": None}
+            "full_page": False, "serve": None, "root": None, "page": None, "url": None,
+            "steps": [], "clip": None}
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 NOT_IN = (".private", "pages", "sources", "journals", "archive")
 STEP_TIMEOUT_MS = 10_000
@@ -179,6 +182,12 @@ def _check_shot(shot: dict, root: Path) -> list[str]:
             errs.append(f"`serve` is one of: {', '.join(SERVERS)}")
         elif page is None:
             errs.append("`serve` serves a `page`; a `url` is already served")
+    if shot["root"] is not None:
+        r = (root / shot["root"]).resolve() if isinstance(shot["root"], str) else None
+        if shot["serve"] is None:
+            errs.append("`root` is the folder `serve` treats as the repo; it needs `serve`")
+        elif r is None or not _inside(r, root) or _inside(r, root / ".private") or not r.is_dir():
+            errs.append("`root` is a folder in this repo, not under .private/")
     vp = shot["viewport"]
     if not (isinstance(vp, list) and len(vp) == 2
             and all(isinstance(n, int) and not isinstance(n, bool) and 0 < n <= 10_000 for n in vp)):
@@ -386,7 +395,8 @@ def page_url(shot: dict, root: Path):
     if shot["url"]:
         yield shot["url"]
     elif shot["serve"] == "annotate":
-        with annotate_server(root, (root / shot["page"]).resolve()) as url:
+        served = (root / shot["root"]).resolve() if shot["root"] else root
+        with annotate_server(served, (root / shot["page"]).resolve()) as url:
             yield url
     else:
         yield (root / shot["page"]).resolve().as_uri()

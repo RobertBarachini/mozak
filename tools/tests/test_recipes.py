@@ -1444,8 +1444,16 @@ url = "http://127.0.0.1:8765/"
 scheme = "dark"
 scale = 1
 clip = "#drawer"
+
+[[shot]]
+name = "c"
+page = "{self.page}"
+serve = "annotate"
+root = "_generated"
 ''')
         self.assertEqual(errors, [])
+        self.assertEqual(shots[-1]["root"], "_generated")
+        shots = shots[:3]
         self.assertEqual([(s["file"], s["scheme"]) for s in shots],
                          [("a-light.png", "light"), ("a-dark.png", "dark"), ("b.png", "dark")])
         self.assertEqual(shots[0]["viewport"], [960, 480])
@@ -1498,6 +1506,17 @@ typo = 1
 name = "served-url"
 url = "http://localhost:9/"
 serve = "annotate"
+
+[[shot]]
+name = "roots"
+page = "{self.page}"
+root = "_generated"
+
+[[shot]]
+name = "private-root"
+page = "{self.page}"
+serve = "annotate"
+root = ".private"
 ''')
         self.assertEqual(shots, [])
         text = "\n".join(errors)
@@ -1508,7 +1527,9 @@ serve = "annotate"
                        "step 2: `text` goes with `fill`", "step 3: `frame`",
                        "step 4: unknown step key(s): tap", "(shape): `viewport`", "(shape): `scale`",
                        "(shape): `scheme`", "(shape): `clip` or `full_page`", "(shape): `serve` is one of",
-                       "(shape): unknown key(s): typo", "(served-url): `serve` serves a `page`"):
+                       "(shape): unknown key(s): typo", "(served-url): `serve` serves a `page`",
+                       "(roots): `root` is the folder `serve` treats as the repo",
+                       "(private-root): `root` is a folder in this repo, not under .private/"):
             self.assertIn(needle, text)
         self.assertIn("not valid TOML", self.spec("[[shot]\n")[1][0])
         self.assertIn("no [[shot]] tables", " ".join(self.spec("")[1]))
