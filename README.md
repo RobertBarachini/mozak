@@ -125,25 +125,30 @@ Every feature, each linked to the rule or tool that defines it: **[FEATURES.md](
 
 ## 💡 What people ask it
 
-Openers from one instance's first ten weeks:
+Openers from one instance's first five months:
 
 - *"Research long-horizon passive investing for my country and tax situation. Verify every tax figure against primary law, then brief me."*
-- *"Get local control of this air conditioner without its cloud. Rank the paths and write the protocol down."*
+- *"Set up a coding agent that runs entirely on my own hardware, with no calls to any provider, and test that nothing leaks."*
 - *"Read this contract: which clauses are actually enforceable, and what does each side owe when it ends?"*
-- *"Should I buy a GPU for local inference now, or wait? What does a 16 GB card actually deliver?"*
-- *"Why did syncing between my phone and PC degrade to silence? Find the cause and store what we learned."*
+- *"A repeatable yearly health baseline for someone my age: which tests earn their place, which to refuse, what to track at home."*
+- *"A new open model came out today. Is it better than the one I run? Trust independent evaluations over the vendor's, and re-check once the engine fixes land."*
 
 <details>
-<summary>Eight more</summary>
+<summary>Thirteen more</summary>
 
-- *"A repeatable yearly health baseline for someone my age: which tests earn their place, which to refuse, what to track at home."*
-- *"Before any plan: what actually keeps an exercise routine alive, and how do I build that in?"*
-- *"A weekly home training plan I will actually follow, assembled from the evidence, with the equipment I have."*
+- *"Can I start a side business while I keep my day job? Check my employment contract against the law and recent court rulings, tell me what must happen before I register, and set up how I track leads."*
+- *"Get local control of this air conditioner without its cloud. Rank the paths and write the protocol down."*
+- *"A security advisory just named the web server behind my home proxy. Am I exposed, and has the fix reached the image I run?"*
+- *"An article says my smart TV records everything I watch. Check it against the original research, then tell me which switch actually stops it."*
+- *"A new document-reading model claims top scores. Test it on real pages, scored against their own text, before I trust it."*
+- *"Is the next version of my fitness tracker coming? Check the regulator's filings, not the rumours."*
+- *"Turn the investing strategy we worked out into a pack a relative can follow on their own, with a section for their agent."*
+- *"Why did syncing between my phone and PC degrade to silence? Find the cause and store what we learned."*
 - *"Read my body-composition scale and fitness band directly, without the vendor app, so the measurements land in my own files."*
-- *"A nutrition plan from my own measurements, revised as new ones come in."*
+- *"Get my old music projects playing again on Linux, with the plugins and samples from my old PC, and keep them working offline."*
 - *"Map who owns the food brands on a supermarket shelf: which labels share a parent, how that consolidated over time, and what it means for price and choice."*
-- *"A raw-photo culling workflow on Linux for thousands of near-identical burst frames. Which tools actually work?"*
-- *"The ins and outs of a side business alongside a day job: legal form, taxes, what to register when."*
+- *"How do open-source projects actually get found? Research it, then plan how mine grows without paid promotion."*
+- *"Every winter my boots lose their shape, run cold or leak within a year. Find out what actually lasts, army boots included."*
 
 </details>
 

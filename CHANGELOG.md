@@ -14,6 +14,21 @@ in its own journal.
 
 Newest first.
 
+## 2026-12-09 (later)
+
+- **"What people ask it" retold from one instance's first five months.** The openers came from
+  its first ten weeks. Ten new ones replace five, chosen for what a chat window alone does not
+  do: an article checked against the research behind it, a new model tested on real pages or
+  re-checked once fixes land, an agent shown not to leak, a regulator's filings read instead of
+  rumours, and a pack a relative can follow alone. Eight of the original thirteen stay. One is
+  reworded to show its depth: the side-business opener now asks for the employment contract to
+  be read against the law and the courts, the steps before registering, and a way to track
+  leads, where it read like a question one reply could answer. The list runs strongest first,
+  by stakes and depth: the visible five are money, an agent kept private, a contract read for
+  what holds, health, and a question that comes back, and thirteen more are collapsed, the side
+  business first. They are generalised as before, to topics rather than particulars, so nothing
+  names a place, a product, a party or a person. The openers test passes unchanged.
+
 ## 2026-12-09
 
 *Released as `v1.2.0`. Pulling from v1.1.0 needs nothing beyond the usual ritual: no shipped page
