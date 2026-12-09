@@ -43,15 +43,18 @@ session ([ROADMAP.md](ROADMAP.md)).
 Translate the prompts rather than quoting them in English.
 
 **Progress.** Keep it in `.personal-shared/tour.md`, created on first use and listed in that
-zone's README: the level reached, each area seen with its date, and the newest CHANGELOG date
-the user has been shown. A later tour resumes from there instead of starting over.
+zone's README: the level reached, each area seen with its date, and the newest CHANGELOG entry
+the user has been shown, by its date heading and the bold words it opens with. A later tour
+resumes from there instead of starting over.
 
 **What's new.** After a template sync ([SYNC.md](SYNC.md), the pull ritual), or when asked,
-read the [CHANGELOG.md](CHANGELOG.md) entries dated after the progress file's newest date.
-Tell the user, in plain words, only what changes for them: a new capability or a changed
-habit, not internals. Name the area each one belongs to, then record the newest date. With no
-progress file, give the tour instead: a first tour records the CHANGELOG's newest date, so
-what's new starts from there.
+read the [CHANGELOG.md](CHANGELOG.md) entries above the one the progress file records. The
+CHANGELOG runs newest first within a date too, so an entry added later on the same date sits
+above it and is not missed. If the progress file names no entry, or its entry is gone, read
+the entries under later date headings instead. Tell the user, in plain words, only what
+changes for them: a new capability or a changed habit, not internals. Name the area each one
+belongs to, then record the newest entry. With no progress file, give the tour instead: a
+first tour records the CHANGELOG's newest entry, so what's new starts from there.
 
 ## Start and stay current
 

@@ -12,10 +12,19 @@ fast-forwards cleanly. An instance's generalizable system change is upstreamed (
 returns here via the pull), not logged locally; an instance records *performing* a sync
 in its own journal.
 
-Newest first.
+Newest first, within a date too: an entry added later goes above the earlier ones under
+its date. The guided tour's *What's new* relies on that order (TOUR.md).
 
 ## 2026-12-09 (later)
 
+- **The tour's *What's new* no longer misses an entry added later on the same date.** Progress
+  recorded only the newest CHANGELOG date, and *What's new* read the entries dated after it, so
+  an entry added under that date after a tour went unseen: one instance's tour recorded
+  2026-12-08, and three more entries landed under that date the same day. Progress now records
+  the newest entry, by its date heading and the bold words it opens with, and *What's new*
+  reads every entry above it. That works because the CHANGELOG runs newest first within a date
+  too, which its header now says. A progress file that names no entry, or whose entry is gone,
+  falls back to the later date headings.
 - **"What people ask it" retold from one instance's first five months.** The openers came from
   its first ten weeks. Ten new ones replace five, chosen for what a chat window alone does not
   do: an article checked against the research behind it, a new model tested on real pages or
